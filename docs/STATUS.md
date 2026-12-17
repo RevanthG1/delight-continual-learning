@@ -1,9 +1,8 @@
 # STATUS (live): the single source of truth when resuming. Read all of it.
 
-Last heartbeat: 2026-12-17 11:05 PST — HANDED OFF. The previous chat has stopped and runs no watchers. The next chat
-is the active session regardless of this time: replace this line with your own heartbeat, then start a background
-watcher for next step 1 (seed 3 `eval_step150_summary.json`, or any `END (exit [1-9]`/Traceback in `runs/lane_*.log`,
-or STOPPED in `runs/auto3.log`).
+Last heartbeat: 2026-12-17 11:02 PST — active chat (watcher running; next: step 1).
+(The active chat runs `scripts/watch_next.sh` in the background: it refreshes the line above every 20 min and exits on
+seed 3 step 150, a failed lane/Traceback, or new auto_phase3 activity. A new chat after a handoff: restart it.)
 State at handoff: seed 3 step 53/150 (exam 43.0% at step 50); random_E4 round 8/10 (collapsed, reward 0.000);
 all launchers alive; battery 8% on a 20 W charger.
 

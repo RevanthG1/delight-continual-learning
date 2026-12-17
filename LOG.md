@@ -256,3 +256,9 @@ memory allows.
 - Stopped at a clean point for a new chat. All background jobs untouched and healthy (lanes C/D, auto_phase1_ext,
   auto_phase3, keep_awake). This chat's watcher stopped so only one chat acts. STATUS.md heartbeat says HANDED OFF.
 - Next chat: paste the block in `docs/HANDOFF_PROMPT.md`; STATUS.md is the single source of truth.
+
+## 2026-12-17 11:02 PST — new chat took over
+- All jobs healthy: lane C = Phase 1 seed 3 (step 53/150), lane D = E-pilot random E4 (round 8/10), auto_phase1_ext,
+  auto_phase3, keep_awake. Mac on AC, battery 10% and charging.
+- Added `scripts/watch_next.sh` (background watcher: refreshes the STATUS heartbeat every 20 min, exits on seed 3
+  step 150, a failed lane, or auto_phase3 activity). Claude decided (delegated).
