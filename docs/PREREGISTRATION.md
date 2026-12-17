@@ -182,3 +182,12 @@ From the training-code smoke tests (3 steps each; not results):
    step at all.
 4. LR pilot (Phase 1) evaluates on dev at steps 0, 30 and 60; the LR with the best dev accuracy at step 60 wins
    (ties → the smaller LR).
+
+## Amendment 5 (2026-12-16 ~20:40 PST, BEFORE any Phase 1 result exists; only LR-pilot training curves have been seen)
+
+From `docs/research/small_model_rl_recipes.md`: the closest published number (verl's GRPO-LoRA baseline) is
+Qwen2.5-0.5B-Instruct GSM8K 49.6 → 54.3 (+4.7) with far more compute than ours; our budget plausibly gives +2 to +6.
+"Spurious Rewards" shows Qwen models can gain from random rewards. Therefore:
+1. **Optional control (after the core phases, if compute allows): GRPO with random 0/1 rewards** (same settings,
+   3 seeds). If it gains as much as real GRPO, Phase 1's gain isn't evidence of learning from the reward signal.
+2. The Phase 1 gate stays as written. If it fails, the first fix is more steps (300), chosen on dev, not on the exam.

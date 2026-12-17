@@ -172,3 +172,4 @@ memory allows.
   item; four Sonnet research agents writing `docs/research/{small_model_rl_recipes,selection_baselines,
   trajectory_context,delight_formulas}.md`. LR pilot at step ~15/60 in both lanes.
 - 20:27: a usage limit paused all five agents for a few minutes; resumed them where they stopped. GPU runs were unaffected (LR pilot at step 21/60 in both lanes).
+- Research note 1 in (small-model RL recipes): expect a modest Phase 1 gain (~+2 to +6 points). Added an optional random-reward control (Amendment 5).
