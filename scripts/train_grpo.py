@@ -81,7 +81,7 @@ def parse_args(argv=None):
     # Speed / memory settings (do not change the maths).
     p.add_argument("--sample_batch_size", type=int, default=rl.DEFAULT_SAMPLE_BATCH_SIZE)
     p.add_argument("--micro_batch_size", type=int, default=rl.DEFAULT_TRAIN_MICRO_BATCH)
-    p.add_argument("--grad_ckpt", type=int, default=rl.DEFAULT_GRAD_CKPT, help="1 = gradient checkpointing on")
+    p.add_argument("--grad_ckpt", type=int, default=int(rl.DEFAULT_GRAD_CKPT), help="1 = gradient checkpointing on")
     p.add_argument("--ckpt_every", type=int, default=10)
     args = p.parse_args(argv)
     args.eval_steps_list = sorted({int(s) for s in args.eval_steps.split(",") if s.strip() != ""})

@@ -1,0 +1,36 @@
+{
+  "n": 300,
+  "n_strict": 140,
+  "strict_accuracy": 0.4666666666666667,
+  "strict_ci95": [
+    0.41099010312059053,
+    0.5231861255459253
+  ],
+  "format_compliance": 0.9366666666666666,
+  "lenient_accuracy": 0.4533333333333333,
+  "truncation_rate": 0.04666666666666667,
+  "mean_num_tokens": 307.6433333333333,
+  "batch_size": 8,
+  "max_new_tokens": 512,
+  "seconds": 545.8941650390625,
+  "device": "mps",
+  "dtype": "torch.float32",
+  "eval_set": "exam",
+  "environment": {
+    "python": "3.12.16",
+    "torch": "2.14.1",
+    "platform": "darwin",
+    "device": "mps",
+    "transformers": "5.27.1",
+    "peft": "0.22.0",
+    "datasets": "5.2.0",
+    "accelerate": "1.16.0",
+    "numpy": "2.5.5",
+    "git_commit": "67c7b09e86e983ed0ed2fe93b307c07f07b5d961",
+    "git_dirty": true,
+    "model_dtype": "torch.float32",
+    "lora_dtype": "torch.float32",
+    "n_trainable_params": 8798208
+  },
+  "wall_seconds": 545.9601519107819
+}

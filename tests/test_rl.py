@@ -170,6 +170,29 @@ class TestWithTinyModel(unittest.TestCase):
             want = self._manual_logprobs(prompt, comp)
             self.assertTrue(torch.allclose(lp, want, atol=1e-5), (lp, want))
 
+    def test_cut_at_stop_keeps_stop_token_drops_padding(self):
+        stop = {151645, 151643}
+        self.assertEqual(rl._cut_at_stop([5, 6, 151645, 151643, 151643], stop), ([5, 6, 151645], False))
+        self.assertEqual(rl._cut_at_stop([5, 151643, 151643], stop), ([5, 151643], False))  # <|endoftext|> as stop
+        self.assertEqual(rl._cut_at_stop([5, 6, 7], stop), ([5, 6, 7], True))
+
+    def test_sample_outputs_consistent(self):
+        torch.manual_seed(0)
+        out = rl.sample(self.model, self.tok, self.prompts * 2, max_new_tokens=12, batch_size=4)
+        stop = {151645, 151643}
+        for r in out:
+            self.assertEqual(len(r["completion_ids"]), r["num_tokens"])
+            self.assertEqual(len(r["logprobs"]), r["num_tokens"])
+            self.assertTrue(all(lp <= 0 for lp in r["logprobs"]))
+            if r["truncated"]:
+                self.assertEqual(r["num_tokens"], 12)
+            else:
+                self.assertIn(r["completion_ids"][-1], stop)
+            self.assertFalse(any(t in stop for t in r["completion_ids"][:-1]))
+        check = rl.verify_sampling_logprobs(self.model, self.tok, self.prompts, max_new_tokens=12)
+        self.assertEqual(check["max_processed_vs_raw_logsoftmax_diff"], 0.0)  # no top-k/top-p/penalty
+        self.assertLess(check["max_abs_diff"], 1e-4)
+
     def test_completion_logprobs_with_grad(self):
         got = rl.completion_logprobs(self.model, self.tok, self.prompts, self.completions, requires_grad=True)
         self.assertTrue(all(lp.requires_grad for lp in got))
@@ -194,8 +217,9 @@ class TestWithTinyModel(unittest.TestCase):
         self.assertEqual(changed_base, 0)
 
     def test_micro_batching_gives_same_gradient(self):
-        def grads(mb):
+        def grads(mb, ckpt=False):
             model = tiny_model(seed=2)
+            rl.set_gradient_checkpointing(model, ckpt)
             opt = torch.optim.SGD(rl.trainable_parameters(model), lr=0.0)  # lr 0: keep weights, inspect grads
             captured = {}
             orig_step = opt.step
@@ -209,10 +233,57 @@ class TestWithTinyModel(unittest.TestCase):
             rl.train_step(model, opt, self.tok, self.prompts, self.completions, [0.7, -1.3],
                           loss_type="pg", micro_batch_size=mb, max_grad_norm=1e9)
             return captured
-        g1, g2 = grads(1), grads(2)
+        g1, g2, g3 = grads(1), grads(2), grads(1, ckpt=True)
         self.assertEqual(g1.keys(), g2.keys())
+        self.assertEqual(g1.keys(), g3.keys())
+        self.assertGreater(len(g1), 0)
         for n in g1:
-            self.assertTrue(torch.allclose(g1[n], g2[n], atol=1e-6), n)
+            self.assertTrue(torch.allclose(g1[n], g2[n], atol=1e-6), n)   # chunking changes nothing
+            self.assertTrue(torch.allclose(g1[n], g3[n], atol=1e-6), n)   # checkpointing changes nothing
+
+    def _train_step_grads(self, model, adv, loss_type, num_tokens=None):
+        """Run rl.train_step with a do-nothing optimizer and return the gradients it computed."""
+        opt = torch.optim.SGD(rl.trainable_parameters(model), lr=0.0)
+        captured = {}
+        orig_step = opt.step
+
+        def step_and_capture(*a, **k):
+            for n, p in model.named_parameters():
+                if p.requires_grad:
+                    captured[n] = p.grad.detach().clone()
+            return orig_step(*a, **k)
+        opt.step = step_and_capture
+        rl.train_step(model, opt, self.tok, self.prompts, self.completions, adv, loss_type=loss_type,
+                      micro_batch_size=2, max_grad_norm=1e9, num_tokens=num_tokens)
+        return captured
+
+    def test_train_step_gradient_matches_hand_formula(self):
+        # Independent re-derivation: unbatched, unpadded forward passes, loss written out by hand.
+        adv = [0.7, -1.3]
+        n_tok = sum(len(c) for c in self.completions)
+        for loss_type in ["pg", "delight_tok", "delight_seq"]:
+            model = tiny_model(seed=6)
+            got = self._train_step_grads(model, adv, loss_type)
+            model.zero_grad()
+            total = 0.0
+            for prompt, comp, a in zip(self.prompts, self.completions, adv):
+                ids = self.tok(prompt, add_special_tokens=False)["input_ids"] + comp
+                logits = model(input_ids=torch.tensor([ids])).logits[0].float()
+                p = len(ids) - len(comp)
+                lp = torch.log_softmax(logits[p - 1:p - 1 + len(comp)], -1).gather(
+                    -1, torch.tensor(comp)[:, None]).squeeze(-1)
+                surprisal = -lp.detach()
+                if loss_type == "pg":
+                    w = torch.ones_like(lp)
+                elif loss_type == "delight_tok":
+                    w = torch.sigmoid(a * surprisal)
+                else:
+                    w = torch.sigmoid(a * surprisal.mean()) * torch.ones_like(lp)
+                total = total + (w * a * lp).sum()
+            (-total / n_tok).backward()
+            for n, p in model.named_parameters():
+                if p.requires_grad:
+                    self.assertTrue(torch.allclose(p.grad, got[n], atol=1e-6, rtol=1e-4), (loss_type, n))
 
     def test_all_zero_advantages_skip(self):
         model = tiny_model(seed=3)

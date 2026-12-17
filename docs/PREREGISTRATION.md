@@ -156,3 +156,16 @@ Decision (Claude, delegated):
    differences of about X points; smaller effects can't be ruled out"), so a "no clear difference" is never presented as
    "no difference."
 4. Slices block shipping only if they're clearly worse by the same amended rule (CI below 0 AND all seeds negative).
+
+## Amendment 3 (2026-12-16 ~19:40 PST, BEFORE any training result exists): optional extensions
+
+Added because they matter for a production continual-learning setting (noisy graders, compute cost). They run
+**only after** Phases 1–4 are complete, in this order, if compute allows. They're reported as secondary.
+- **4b. Noisy grader ("false delight" stress test):** repeat Phase 3's delight, highest-grade and random rules with
+  10% of training rewards flipped at random (the exam is still graded correctly). Question: does delight amplify
+  grader mistakes more than the simpler rules? 3 seeds.
+- **4c. GS1-style baseline as a main condition:** Phase 3 with the similar-questions baseline (secondary baseline in
+  the original plan) for delight, top-U and random. This is the closest match to how Trajectory computes advantages
+  for one-try attempts.
+- **Cost reporting (all phases):** wall-clock seconds and tokens processed per rule, split into sampling, scoring
+  (forward only) and training (forward + backward), so results can be read as "accuracy per unit of compute."

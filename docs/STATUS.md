@@ -1,6 +1,6 @@
 # STATUS (live): read this first when resuming
 
-Last heartbeat: 2026-12-16 18:50 PST (main session, Claude)
+Last heartbeat: 2026-12-16 19:40 PST (main session, Claude)
 
 ## Where things are
 - Phase 0: DONE on Colab (46.7% strict, CI 41.1–52.3). Mac re-run pending (rl agent does it).
@@ -8,6 +8,23 @@ Last heartbeat: 2026-12-16 18:50 PST (main session, Claude)
 - Code in progress (helper agents, started 18:45): `src/rl.py`, `scripts/train_grpo.py`, `tests/test_rl.py`;
   `src/stats.py`, `scripts/make_figures.py`, `docs/harness_checklist.md`.
 - Python env: `.venv/` (uv, Python 3.12). Always run `.venv/bin/python`.
+
+## Done since last update
+- Phase 0 re-run on the Mac: 140/300 (46.7%), identical to Colab; only 2 questions differ (one each way); the Mac
+  repeat run is identical (0/300 changed). Exam takes ~3.4 min on MPS (fp32).
+- Stats tools + Amendments 1–3 (all before any training result). 93 tests pass.
+
+## After the 20:10 usage reset (Revanth asked to wait for it): research deep dives on Sonnet/Haiku
+Launch in parallel (model: sonnet; Haiku for simple fetch/summaries), each writes a short doc in docs/research/:
+1. Small-model RL recipes: GRPO/LoRA settings that actually move Qwen2.5-0.5B on GSM8K (LR, rank, group size,
+   steps, KL or not), so Phase 1 isn't null because the setup was too weak.
+2. Selection/curriculum for LLM RL under a budget (PODS, GRESO, learnability, prioritized replay): strongest fair
+   baselines and how they report results.
+3. Trajectory's public material (GS1 field note, decision models, metagraders, any posts by Ronak Malde / Michael
+   Elabd): what they'd find convincing, and their vocabulary for the write-up (don't contradict their stack).
+4. Delight follow-ups' exact formulas (Kondo gate threshold/quantile, distributed-friction staleness results), so our
+   implementation matches the papers.
+Opus (main session) reviews the docs and turns anything actionable into a logged, pre-results change.
 
 ## Next steps, in order
 1. Review agent code, run all tests (`.venv/bin/python -m unittest`).

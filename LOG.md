@@ -125,3 +125,7 @@ the Mac are byte-identical to Colab's.
 - Amendment 2 (before results): the new CI rule is reliable only if seed-to-seed spread is small, so we'll measure
   that spread in Phase 1 and switch to the more cautious CI if it's above 1.5 points. Honest power note: with 3 seeds we
   can reliably see effects of about 5+ points, not 2–3. Simulation in `results/stats_simulation_2026-12-16.txt`.
+- Revanth asked that the project be strong enough to show Trajectory, with Sonnet/Haiku research deep dives after the
+  20:10 usage reset. Planned in `docs/STATUS.md`. Amendment 3 (before results) adds optional production-relevant
+  extensions: a noisy-grader "false delight" stress test, the GS1-style baseline as a main condition, and
+  compute-cost reporting per rule.

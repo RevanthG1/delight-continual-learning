@@ -57,9 +57,10 @@ MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"
 LORA_TARGET_MODULES = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
 # Batch sizes chosen by benchmarking on the Apple M5 Pro (24 GB). See LOG.md for the timings.
-DEFAULT_SAMPLE_BATCH_SIZE = 64      # attempts generated at once during training
+DEFAULT_SAMPLE_BATCH_SIZE = 128     # attempts generated at once (64 -> 21 s, 128 -> 32 s per 128 on M5 Pro, fp32)
 DEFAULT_TRAIN_MICRO_BATCH = 8       # answers per forward/backward chunk in train_step
 DEFAULT_LOGPROB_BATCH_SIZE = 16     # answers per chunk when only scoring (no gradient)
+DEFAULT_GRAD_CKPT = True            # gradient checkpointing during training (saves memory)
 EVAL_BATCH_SIZE = 32                # fixed by the pre-registration (same as Phase 0)
 
 
@@ -78,8 +79,11 @@ def get_device() -> torch.device:
 def default_dtype(device: torch.device) -> torch.dtype:
     """The number format for the frozen base model on each kind of hardware.
 
-    On the Mac (mps) we measured bf16 vs fp32 (see LOG.md): fp32 was chosen there
-    because it is accurate and the speed difference for this small model is modest.
+    On the Mac (mps, M5 Pro) we measured bf16 vs fp32 on 2026-12-16:
+      speed (64 attempts):  sampling 13.9 s vs 21.2 s, training step 18.0 s vs 23.2 s
+      accuracy: stored log-probs vs generate()'s own, max |diff| 0.26 nats (bf16) vs 0.00004 (fp32)
+    fp32 is chosen: bf16 is only ~1.3-1.5x faster, and its rounding noise in log-probs is as big
+    as the effects Phases 2-4 look at (surprisal, stored vs recomputed log-probs).
     The LoRA adapter weights are ALWAYS kept in fp32 regardless (see wrap_lora).
     """
     if device.type == "cuda":
@@ -185,6 +189,8 @@ def load_policy(model_name: str = MODEL_NAME, lora_rank: int = 16, lora_alpha: i
     dtype = dtype if dtype is not None else default_dtype(device)
     tok = load_tokenizer(model_name)
     base = AutoModelForCausalLM.from_pretrained(model_name, dtype=dtype)
+    # No dropout anywhere, so train mode and eval mode give identical log-probs.
+    assert getattr(base.config, "attention_dropout", 0.0) == 0.0, "expected attention_dropout = 0"
     model = wrap_lora(base, lora_rank=lora_rank, lora_alpha=lora_alpha, seed=seed)
     model.to(device)
     model.eval()
@@ -424,10 +430,17 @@ def set_gradient_checkpointing(model, enabled: bool) -> None:
     pass and recompute the rest during the backward pass (~30% slower, far less memory).
     Only active in training mode, so sampling and evaluation are unaffected."""
     lm = _causal_lm(model)
-    if enabled:
-        lm.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    # transformers 5 renamed these methods ("activation checkpointing"); fall back to the old names.
+    if hasattr(lm, "activation_checkpointing_enable"):
+        if enabled:
+            lm.activation_checkpointing_enable(activation_checkpointing_kwargs={"use_reentrant": False})
+        else:
+            lm.activation_checkpointing_disable()
     else:
-        lm.gradient_checkpointing_disable()
+        if enabled:
+            lm.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        else:
+            lm.gradient_checkpointing_disable()
 
 
 def unpad(logp_2d: torch.Tensor, lengths: list) -> list:
