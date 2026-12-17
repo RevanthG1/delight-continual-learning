@@ -292,3 +292,23 @@ memory allows.
   produce (the error bar crosses zero) and one seed got slightly worse. So we can't claim plain training helps
   here. Two of three seeds did improve ~6 points, which hints at a small real effect that 3 seeds can't confirm.
 - E-pilot: upper E1 at round 4/10, random E2 started 14:19 (after seed 3). Phase 3 starts automatically after both.
+
+- 2026-12-17 14:56 PST (scheduled run; another chat active, heartbeat 14:39 → check only): E-pilot upper_E1 finished training round 10 (now evaluating); random_E2 at round 6/10; auto_deadline.sh and watch_next.sh alive.
+  Seed 3 finished (52.3% at step 150). No action taken.
+
+## 2026-12-17 15:07 PST — E-pilot done; budget gate FAILED → pre-registered fix applied; Phase 3 launched
+- Dev (200 q, base 52.0%) at round 10, seed 0: **random E1 53.0%**, **random E2 27.5%**, **random E4 0.0%**
+  (collapsed), **upper E1 43.5%** (95% CI 36.8–50.4; format compliance 97.5%).
+- Pre-registered rules (Amendment 6), applied automatically by `scripts/auto_deadline.sh`: E = 1 (best random);
+  budget gate needs upper > 52.0% → **failed** → budget raised to **51 (20%)**. Phase 3 launched 15:06 with E=1,
+  LR 3e-5, budget 51, exam evals at rounds 4/8/10 (`runs/phase3_pilot/DECISION.json`).
+- Plain English: training on the stream with this simple loss made the model *worse* the more it trained:
+  training on all 256 attempts each round lost ~8.5 points; re-using a small set twice lost ~25; four times broke it.
+  One light pass over 26 random attempts did nothing either way. So the gate failed because training hurts, not
+  because the budget was too small (which is what the pre-registered fix assumed). We follow the pre-registered rule
+  anyway (no post-hoc change) and say this clearly in the write-up.
+- Likely reason (hypothesis, not tested): about half of the trained-on attempts are wrong answers with negative
+  advantage; pushing down their probability without any clipping or KL penalty can damage the model, and repeating
+  the same examples makes it worse. Rules that pick mostly correct attempts (delight, highest_grade) avoid most of
+  these, so Phase 3 may separate "picks correct answers" from "random", while delight vs highest_grade still tests
+  whether surprise adds anything.
