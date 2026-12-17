@@ -229,3 +229,18 @@ Qwen2.5-0.5B-Instruct GSM8K 49.6 → 54.3 (+4.7) with far more compute than ours
 4. **Seed spread.** With 2 seeds the step-150 seed SD is ~5 points, far above Amendment 2's 1.5 threshold, so the
    two-level CI will very likely be primary, and the honest detectable-effect statement will be large. Phase 3 adds
    seeds 4 and 5 if compute allows (Amendment 2).
+
+## Amendment 8 (2026-12-17 ~13:45 PST): deadline plan. Seen at this point: Phase 1 seeds 1–2 at steps 0–150 (Amendment 7), seed 3 at steps 0/50/100 (46.7/43.0/49.7), seed 1 at step 200 (44.0); E-pilot dev at round 10: random E1 53.0%, random E4 0.0% (collapsed). No E2, upper, Phase 3 or Phase 4 result exists.
+Revanth must submit by 2026-12-18 ~17:00 PST. Compute left is ~27 h of a 2-job Mac. Changes, all chosen for compute, none tuning any rule:
+1. **Phase 1 extension to 300 steps paused** (seed 1 stopped at step 220, checkpoint kept; seeds 2, 3 not extended).
+   Phase 1 is reported at step 150 for all 3 seeds (`phase1_gate.py --step 150`), plus seed 1's step-200 result
+   (44.0%) labelled as an unfinished extension. It is resumed only if Phase 3 ends with time to spare. Phase 3 never
+   depended on it (Amendment 7.3). Seed 1's step-200 number had been seen; it is reported whatever it is.
+2. **Phase 3 exam evals at rounds 4, 8, 10** (the pre-registered compute cut #3 drops 2 and 6). Round 0 is not re-run:
+   the evaluation is deterministic and round 0 is the untouched base model, which matched the base 300/300 in every
+   Phase 1 seed and on dev in the E-pilot. The base exam score (46.7%) is used as round 0.
+3. **Phase 3 run order:** delight, highest_grade, random for seeds 1–3 first (the two primary comparisons), then
+   newest, then upper. If time runs out, upper and then newest are cut and reported as not run.
+4. **Cut:** Phase 4, Phase 2, extensions (4b, 4c, random-reward control), seeds 4–5. Reported as not done.
+   Phase 5 audit (top-20 delight picks, Phase 3 seed 1) is kept. The two-level CI is primary (seed SD > 1.5, Amendment 2).
+5. Pilot gate fallback is automated as pre-registered: if upper (E=1) does not beat 52.0% dev, budget = 51 (20%).

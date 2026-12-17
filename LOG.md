@@ -270,3 +270,14 @@ memory allows.
 - E-pilot random E4 finished (11:22): dev 0.0% at round 10 (format compliance 1%), i.e. fully collapsed. E rule will not pick it.
 - Lane G (seeds 1, 2 → step 300) started 11:22; seed 1 exam at step 200 = 44.0% (132/300).
 - Battery 100% on the 96 W charger. Steps now ~2 min (were ~3 min).
+
+## 2026-12-17 13:47 PST — deadline plan (Amendment 8)
+- Revanth will submit the application ~17:00 PST 2026-12-18 and asked to keep only what matters for the main goal.
+- Claude decided (delegated): Phase 3 (the core question) gets the GPU first. Phase 1's extension to 300 steps is
+  paused (seed 1 checkpoint at step 220; resumable); Phase 1 is reported at step 150 for all 3 seeds. Phase 3 evals at
+  rounds 4/8/10 (pre-registered cut), round 0 = base. Phase 2, Phase 4, extensions and seeds 4–5 are cut.
+  Primary rules (delight, highest_grade, random) run first; newest and upper last.
+- Old launchers (auto_phase1_ext, auto_phase3, lane C/G runners) stopped; `scripts/auto_deadline.sh` now runs the
+  E-pilot (upper E1 now, random E2 after seed 3), the pre-registered E/budget decision, and Phase 3.
+- Plain English: instead of training the plain model longer (a side question), the computer now goes straight to the
+  main experiment, so it can finish tonight and leave tomorrow for the write-up.

@@ -1,6 +1,6 @@
 # STATUS (live): the single source of truth when resuming. Read all of it.
 
-Last heartbeat: 2026-12-17 13:23 PST — active chat (watcher running; next: step 1).
+Last heartbeat: 2026-12-17 13:43 PST — active chat (watcher running; next: step 1).
 (The active chat runs `scripts/watch_next.sh` in the background: it refreshes the line above every 20 min and exits on
 seed 3 step 150, a failed lane/Traceback, or new auto_phase3 activity. A new chat after a handoff: restart it.)
 State at handoff: seed 3 step 53/150 (exam 43.0% at step 50); random_E4 round 8/10 (collapsed, reward 0.000);
@@ -27,33 +27,33 @@ all launchers alive; battery 8% on a 20 W charger.
 - E-pilot so far (seed 0, dev, round 10): random E1 = 53.0% (base 52.0). random E4 is collapsing (train reward
   0.50 → 0.00 by round 7, grad clipped every step) — overfitting; E rule won't pick it. E2 and upper E1 still queued.
 
-## Running unattended (nohup; survives chats). Everything below is automatic — just verify and log.
+## DEADLINE: Revanth submits the application ~17:00 PST 2026-12-18. Amendment 8 cut everything not needed.
+Target: Phase 3 done by ~10:00 12/18; submission package (short write-up, figures, README) ready for Revanth by ~14:00.
+
+## Running unattended (nohup; survives chats)
 | What | Where | Next |
 |---|---|---|
-| Lane C (`runs/queue_C.txt`, log `runs/lane_C.log`) | Phase 1 seed 3 (started 08:14, ~6 h) | → E-pilot random E2 → upper E1 |
-| Lane D (`runs/queue_D.txt`, log `runs/lane_D.log`) | E-pilot random E4 | then LANE DONE |
-| `scripts/auto_phase1_ext.sh` (log `runs/auto_ext.log`) | waits | after D: lane G = seeds 1,2 to step 300; after C: lane H = seed 3 to 300 |
-| `scripts/auto_phase3.sh` (log `runs/auto3.log`) | waits for all step-300 evals + 4 E-pilot DONEs + lanes C/D/G/H gone | runs `phase1_gate.py --step 300` → `results/phase1_gate.json`; picks E; writes `runs/phase3_pilot/DECISION.json`; iff upper E1 > 52.0% dev starts Phase 3 (exam, seeds 1–3 × delight/highest_grade/random/newest/upper) in lanes E/F |
+| Phase 1 seed 3 (orphaned from old lane C, log `runs/lane_C.log`) | to step 150 (~14:45) | exits; nothing queued after it |
+| `scripts/auto_deadline.sh` (log `runs/auto_deadline.log`) | lane P1: E-pilot upper_E1 now; lane P2: random_E2 after seed 3 | then DECISION.json (E rule + budget gate) → Phase 3 lanes E, F pull from `runs/phase3_jobs.txt` (claims in `runs/phase3_claims/`): delight/highest_grade/random × seeds 1–3, then newest, then upper; exam evals at rounds 4, 8, 10 |
 | `scripts/keep_awake.sh` | caffeinate while jobs run | exits by itself |
+| `scripts/watch_next.sh` (active chat only) | heartbeat every 20 min | exits on milestones/failures |
 
-- Check: `pgrep -fl "run_queue|auto_phase|train_grpo|stream.py"`; `tail -3 runs/lane_*.log`; `tail runs/auto*.log`;
-  `ls runs/phase1/grpo/seed*/eval_step*_summary.json runs/phase3_pilot/*/DONE`.
-- Timing: everything takes ~2× early estimates (Phase 1 run ≈ 6 h; E-pilot run ≈ 1–1.5 h; 2 lanes share the GPU).
-  Rough ETA: seed 3 @150 ≈ 14:30 12/17; step-300 extensions ≈ evening 12/17–morning 12/18; Phase 3 ≈ 20+ h after.
-- If a lane dies: `train_grpo.py`/`stream.py` resume from `ckpt/state.pt` when rerun with the same args (config check).
+- Paused (Amendment 8): Phase 1 extension to 300 (seed 1 ckpt at step 220). Old launchers auto_phase1_ext/auto_phase3 stopped.
+- Check: `pgrep -fl "auto_deadline|train_grpo|stream.py"`; `tail -3 runs/lane_*.log`; `cat runs/auto_deadline.log`;
+  `ls runs/phase3/*/seed*/DONE`.
+- Timing: E-pilot run ≈ 1.3 h (upper longer); Phase 3 run ≈ 1.3–1.5 h, upper ≈ 2+ h; 2 jobs share the GPU.
+- If a lane dies: `stream.py` resumes from `ckpt/state.pt` when rerun with the same args (config check).
 
 ## Next steps, in order
 1. Seed 3 reaches step 150 → `.venv/bin/python scripts/phase1_gate.py --step 150 --out results/phase1_gate_step150.json`
-   (descriptive only; Amendment 7), log 3-seed result + seed SD in plain English, push.
-2. auto_phase3 fires → verify `DECISION.json` + `results/phase1_gate.json`, log the E choice, budget gate and step-300
-   gate in plain English. If the budget gate failed: budget → 51 (Amendment 6), queue Phase 3 yourself.
-3. Figures: `scripts/make_figures.py --phase 1 ...` (Phase 1), later `--phase 3`.
-4. Phase 4: delight with `--surprisal_source recomputed` (+ `--is_weight tis` secondary), seeds 1–3.
-5. Phase 2: `train_grpo.py --loss delight_tok|delight_seq`, seeds 1–3, LR 3e-5.
-6. Extensions if compute allows: `--reward_noise 0.1`; `--baseline knn` (+ top_u/top_abs_u); random-reward control (needs a flag).
-7. Phase 5: false-delight audit of top-20 delight picks (Phase 3 seed 1 `picks.jsonl`; Claude first pass, Revanth
-   decides), slices + ship verdict, README, write-up (honest limits + who-did-what), one repro notebook.
-8. Seeds 4–5 for Phase 3 if compute allows (Amendments 2/7).
+   (this is now the Phase 1 result; Amendment 8), log in plain English, push.
+2. DECISION.json written → verify E choice + budget gate, log in plain English.
+3. While Phase 3 runs: Phase 1 figure (`scripts/make_figures.py --phase 1`); Phase 3 analysis script (paired
+   delight vs highest_grade / random at round 10, two-level 97.5% CI); 2-page write-up draft with placeholders;
+   README; teach Revanth the project in plain English (they must be able to explain it themselves).
+4. Phase 5 audit once `runs/phase3/delight/seed1/picks.jsonl` is complete (Claude first pass, Revanth decides).
+5. Phase 3 done → stats + figures → fill the write-up → Revanth reviews and submits (they do all submitting).
+6. Only if time remains: resume Phase 1 seed 1 to 300 (same command as before; it resumes from step 220).
 
 ## Gotchas learned the hard way
 - Lid closed on battery → clamshell sleep paused everything ~2 h (caffeinate can't stop it). Mac WAS on a **20 W
