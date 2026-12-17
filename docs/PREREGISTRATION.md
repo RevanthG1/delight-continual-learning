@@ -204,3 +204,11 @@ Qwen2.5-0.5B-Instruct GSM8K 49.6 → 54.3 (+4.7) with far more compute than ours
    qualify, it trains on fewer and logs it. (Expected to almost never bind: each round has ~100+ correct attempts.)
    Kept as designed, with reasons recorded: mean (not summed) token surprisal for the sequence score, so long answers
    aren't favoured just for being long; running-mean rather than per-question baseline (one try per question).
+
+## Amendment 6 (2026-12-16 ~22:40 PST): clarifications and run order. Only LR-pilot dev numbers have been seen
+(1e-5 → 50.0%, 1e-4 → 51.0%; 3e-5 pending); no Phase 1–4 result exists.
+1. **Phase 3 E-pilot, exactly:** seed 0, dev set, 10 rounds. Rule *random* at E = 1, 2, 4, plus *upper* at E = 1.
+   Choose the E with the best random-rule dev accuracy at round 10 (ties → smaller E). Gate: upper (E=1) must beat
+   the base model's dev score (52.0%, = the lower bound) at round 10; if not, raise the budget to 20% as already stated.
+2. **Run order** (Phase 3 is the core, so it goes before the Phase 2 replication): Phase 1 (3 seeds) and the E-pilot
+   in parallel → Phase 3 → Phase 4 → Phase 2 → extensions (4b, 4c, random-reward control).
