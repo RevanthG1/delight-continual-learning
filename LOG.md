@@ -80,3 +80,27 @@ core; add a pick-by-|advantage| baseline (Phase 3) and an importance-sampling ba
 - We will never claim "first to implement delight for LLMs" (open-instruct PR #1628 and others did).
 
 **Results:** none yet.
+
+---
+
+## 2026-12-16 (evening) — Phase 0 result, delegation, pre-registration
+
+**Revanth decided:** "Continue working on this project until it is complete … swarm it … I allow everything.
+You don't need to ask me any permissions." Target: done in ~2–3 days, resume automatically after usage resets.
+Limits Claude keeps regardless: no spending money (free Colab / Kaggle / this Mac only), no making the repo
+public, no posting or applying anywhere. Decisions Claude makes under this delegation are marked
+**"Claude decided (delegated)"** so Revanth can review, overrule, and explain them.
+
+**Phase 0 result (Colab T4, run by Claude driving Revanth's Chrome; Revanth approved the Drive connection):**
+- Strict accuracy **46.7%** (140/300), 95% Wilson CI **41.1%–52.3%**. Qwen reports 49.6% for this model; consistent.
+- Format compliance 94.0%; lenient accuracy 45.3%; truncated at 512 tokens 4.0%; mean answer length 307 tokens.
+- Only 3 answers had the right number without being strict-correct, so formatting costs very little:
+  there isn't much room for a "format-only" gain, which is good for us.
+- Grader: 65/65 unit tests passed in Colab. Hand-check of 20 answers: sheet saved to
+  `results/phase0_handcheck.csv` on Drive; Claude will do a first pass, Revanth makes the final call.
+- Environment: Python 3.13, torch 2.14.1+cu130, Tesla T4, pinned libraries as in requirements.txt.
+
+**Claude decided (delegated):**
+- Main compute = this Mac (Apple M5 Pro, 24 GB, Metal GPU), which runs unattended without disconnects.
+  Colab is the backup and the cross-check. Phase 0 will be re-run on the Mac so every comparison uses the same hardware.
+- Full design for Phases 1–4 written in `docs/PREREGISTRATION.md` **before any training result exists.**

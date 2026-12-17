@@ -1,0 +1,109 @@
+# Pre-registration: Phases 1–4
+
+Written **2026-12-16, before any training result exists.** Only the Phase 0 base-model exam score
+(46.7%) was known when this was written. Decided by Claude under Revanth's standing delegation
+("continue until complete, I allow everything"); Revanth should review and may overrule. Any later
+change to this file must be logged in `LOG.md` with the reason, and must say whether it was made
+before or after seeing the results it affects.
+
+## Shared setup (all phases)
+
+| Item | Value |
+|---|---|
+| Model | Qwen/Qwen2.5-0.5B-Instruct, LoRA on all linear layers (q,k,v,o,gate,up,down), rank 16, alpha 32, dropout 0 |
+| Prompt | `src/common.py` `build_prompt` (identical to Phase 0) |
+| Reward | `grader.grade(...)["strict_correct"]` → 1 or 0 |
+| Training sampling | temperature 1.0, top_p 1.0, max_new_tokens 400 |
+| Evaluation | greedy, max_new_tokens 512, batch size 32, same code as Phase 0 |
+| Exam | the fixed 300 questions in `data/exam_ids.json`. Never trained or tuned on. |
+| Dev | the fixed 200 questions in `data/dev_ids.json`. Used for the one learning-rate choice in Phase 1. |
+| Optimizer | AdamW, betas (0.9, 0.99), weight decay 0, grad-norm clip 1.0, constant LR after 5 warmup steps |
+| Seeds | 3 per condition: 1, 2, 3. A seed fixes question order, sampling and LoRA init. Within a seed, every condition sees the **same questions in the same order** (paired design). |
+| Precision | bf16/fp32 autocast as the hardware allows; recorded in each run's `config.json` |
+
+**Statistics (all phases).** Primary metric: exam strict accuracy. Comparisons between two conditions are
+**paired**: for each seed, take the per-question difference (0/1 vs 0/1) on the same 300 exam questions;
+the 95% CI comes from a bootstrap that resamples questions *and* seeds (10,000 resamples). A difference
+counts only if its CI excludes 0; otherwise "no clear difference." Every seed is reported. Format
+compliance and lenient accuracy are reported alongside to catch format-only gains.
+
+**Difficulty slices** (for the ship rule): number of lines in the GSM8K reference solution before `####`
+(a proxy for reasoning steps): **easy ≤ 3, medium 4–5, hard ≥ 6.**
+
+**Ship rule** (Revanth's poker rule): delight "ships" only if it's better than the reference rule overall
+(CI excludes 0) **and** not significantly worse (CI entirely below 0) on any slice.
+
+## Phase 1: plain GRPO baseline
+
+- Each step: 8 training questions × 8 samples = 64 attempts. Advantage = (r − group mean) / (group std + 1e-4);
+  groups with all-same rewards give 0 advantage (we log what fraction that is).
+- Loss: on-policy policy gradient, `−A · log π(token)`, averaged over all generated tokens in the step
+  (token-level aggregation). One gradient update per batch of attempts, so no ratio clipping is needed. No KL term.
+- **LR choice (the only tuning):** seed 1 only, 60 steps each at LR ∈ {1e-5, 3e-5, 1e-4}; pick the best
+  dev accuracy. Then 3 seeds × 150 steps at that LR. Exam evaluated at steps 0, 50, 100, 150.
+- **Gate to continue:** step-150 exam accuracy beats the base model with a paired CI excluding 0.
+  If not, fix the setup (steps, LR, rank) using **dev** only, log it, and repeat.
+
+## Phase 2: delight as a loss gate (replication, not a novelty claim)
+
+Same as Phase 1 at the chosen LR, 3 seeds × 150 steps, plus:
+- **delight-token:** per token, χ = A · ℓ with ℓ = −log π(token) under the current policy (= the sampling
+  policy, since we're on-policy); w = sigmoid(χ / η), η = 1, w detached. Loss `−w · A · log π`.
+- **delight-seq:** ℓ = mean token surprisal of the whole answer; one w per answer, applied to all its tokens.
+- Logged diagnostics: mean surprisal; share of tokens with w in [0.45, 0.55] (the "dead gate"); mean w.
+- Known confound, stated up front: the neutral gate is 0.5, so delight roughly halves the effective step
+  size vs. GRPO. We report this rather than retuning delight (no extra tuning for delight).
+
+## Phase 3: the budgeted stream (the core experiment)
+
+Per seed, a stream of GSM8K **train** questions in a seed-fixed order. 10 rounds. Each round:
+1. The current model answers the next **256** questions, **one attempt each** (temperature 1.0).
+   Stored per attempt: text, reward, per-token log-probs at sampling time, round number.
+2. **Baseline (primary):** running mean reward over all attempts so far (including this round).
+   Advantage U = r − baseline. **Baseline (secondary, if compute allows):** mean reward of the 16 most similar
+   earlier questions by text-embedding cosine similarity (a simple GS1-style baseline).
+3. Attempts join a pool of not-yet-trained attempts.
+4. A picking rule selects **26** attempts (10% of 256) from the pool. They are trained on with the plain PG
+   loss `−U · log π` (no gate, so rules differ **only** in what they pick), one pass, minibatch 8.
+   Picked attempts leave the pool.
+5. Exam evaluated after rounds 0, 2, 4, 6, 8, 10.
+
+**Rules** (identical settings otherwise):
+- **delight:** top 26 by χ = U · ℓ̄, ℓ̄ = mean token surprisal from the **stored** sampling-time log-probs.
+- **random:** 26 uniformly at random from the pool.
+- **highest-grade:** 26 at random among correct attempts (fill with random others if fewer than 26).
+- **newest:** the 26 most recent attempts (ties broken at random).
+- **upper bound:** train on all 256 attempts of the round (no budget).
+- **lower bound:** no training.
+
+Why "highest-grade" is the key comparison: with 0/1 rewards and a shared baseline below 0.5, every correct
+attempt has the same positive U and every wrong one has a negative U. So delight's top 26 are almost always
+correct attempts, sorted by how surprising they were. "highest-grade" picks correct attempts **without** looking
+at surprise. delight vs highest-grade therefore isolates whether surprise adds anything. Picking by |U| alone
+would be identical to highest-grade under this baseline, so it's not run separately for the primary baseline.
+Under the secondary (similar-questions) baseline, U differs by question, and a "top-U" rule is added there.
+
+**Primary comparison:** delight vs highest-grade, and delight vs random, at round 10 (paired, as above).
+**Chart:** exam accuracy vs number of training attempts used, every rule, mean ± 95% CI over seeds.
+
+## Phase 4: staleness
+
+Using the Phase 3 stream at the same settings, 3 seeds:
+- **delight-stored** (= Phase 3 delight) vs **delight-recomputed:** before picking, re-score every pool attempt
+  under the *current* model (one forward pass) and use that surprisal.
+- Report: overlap between the two picked sets, exam accuracy difference (paired), and the cost of the
+  recompute (seconds and tokens processed per round).
+- **IS variant (secondary):** delight-recomputed pick + loss weighted by the truncated importance ratio
+  min(π_current / π_sampling, 2) at the sequence level (geometric mean over tokens).
+
+## Phase 5 (analysis, decided now so it isn't chosen after the fact)
+
+- The 20 highest-delight attempts from seed 1 of Phase 3 are labelled: real breakthrough / lucky right answer
+  with wrong reasoning / grader or parsing error. Claude gives a first reading; Revanth makes the final call.
+- Slice analysis exactly as defined above.
+
+## Compute fallbacks (decided in advance)
+
+If compute runs short, cut in this order: (1) Phase 4 IS variant, (2) Phase 3 secondary baseline,
+(3) evaluation rounds 2/6 (keep 0, 4, 8, 10), (4) Phase 2 delight-seq. Seeds are never cut below 3 for any
+reported comparison.
