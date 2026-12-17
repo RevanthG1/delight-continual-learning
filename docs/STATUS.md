@@ -1,56 +1,50 @@
 # STATUS (live): read this first when resuming
 
-Last heartbeat: 2026-12-16 22:40 PST (main session, Claude)
+Last heartbeat: 2026-12-16 23:00 PST (main session, Claude; chat handed off at ~360k tokens)
 
-## Where things are
-- Phase 0: DONE on Colab and Mac (both 140/300 = 46.7%).
-- Phase 1 LR pilot RUNNING (started 19:40): `runs/phase1_lr/lr{1e-5,3e-5,1e-4}`, two lanes via
-  `scripts/run_queue.sh` (logs `runs/lane_A.log`, `runs/lane_B.log`; PIDs `runs/lane_*.pid`). Lane A: 1e-5 then 3e-5.
-  Lane B: 1e-4. Each run ~45–60 min. Pick the LR by dev accuracy at step 60 (Amendment 4), log it, then queue Phase 1.
-- Design for Phases 1–4: `docs/PREREGISTRATION.md` (fixed; changes must be logged in LOG.md).
-- Code DONE + reviewed: `src/rl.py`, `scripts/train_grpo.py`, `src/stats.py`, `scripts/make_figures.py`,
-  `docs/harness_checklist.md`. 114 tests pass. DONE: `scripts/stream.py` (Phase 3/4) built by an Opus
-  agent after 20:10 (complex, harness-bug-prone), following PREREGISTRATION Amendments 1 and 4 + harness_checklist.
-- Python env: `.venv/` (uv, Python 3.12). Always run `.venv/bin/python`.
+## Done
+- **Phase 0:** base model 140/300 = 46.7% exam (Colab T4 = Mac; Mac eval deterministic). Dev base = 52.0%.
+  Grader 20/20 hand-check agreement (Claude's first pass in `results/phase0_handcheck_review.csv`; Revanth's
+  `human_verdict` column still empty).
+- **Design:** `docs/PREREGISTRATION.md` + Amendments 1–6 (all made before any Phase 1–4 result).
+- **Code (reviewed; 142 tests pass via `.venv/bin/python -m unittest`):** `src/{grader,common,rl,stats}.py`;
+  `scripts/{train_grpo,stream,make_figures,eval_base_mac,simulate_stats_rule}.py`, `scripts/{run_queue,auto_phase1}.sh`.
+- **Research:** `docs/prior_work.md`, `docs/harness_checklist.md`, `docs/research/*.md` (4 notes, digested into Amendment 5).
+- **LR pilot** (GRPO, seed 1, 60 steps, dev): 1e-5 → 50.0%, 1e-4 → 51.0% at step 60. 3e-5 RUNNING (step ~5 at 23:00,
+  ~70 min left). One sampling step stalled 27 min (probably the Mac sleeping), then recovered.
 
-## Done since last update
-- Phase 0 re-run on the Mac: 140/300 (46.7%), identical to Colab; only 2 questions differ (one each way); the Mac
-  repeat run is identical (0/300 changed). Exam takes ~3.4 min on MPS (fp32).
-- Stats tools + Amendments 1–3 (all before any training result). 93 tests pass.
-
-## After the 20:10 usage reset (Revanth asked to wait for it): research deep dives on Sonnet/Haiku
-Launch in parallel (model: sonnet; Haiku for simple fetch/summaries), each writes a short doc in docs/research/:
-1. Small-model RL recipes: GRPO/LoRA settings that actually move Qwen2.5-0.5B on GSM8K (LR, rank, group size,
-   steps, KL or not), so Phase 1 isn't null because the setup was too weak.
-2. Selection/curriculum for LLM RL under a budget (PODS, GRESO, learnability, prioritized replay): strongest fair
-   baselines and how they report results.
-3. Trajectory's public material (GS1 field note, decision models, metagraders, any posts by Ronak Malde / Michael
-   Elabd): what they'd find convincing, and their vocabulary for the write-up (don't contradict their stack).
-4. Delight follow-ups' exact formulas (Kondo gate threshold/quantile, distributed-friction staleness results), so our
-   implementation matches the papers.
-Opus (main session) reviews the docs and turns anything actionable into a logged, pre-results change.
-
-## AUTOMATION RUNNING (22:40)
-`scripts/auto_phase1.sh` (nohup) waits for the 3e-5 pilot, writes `runs/phase1_lr/CHOSEN_LR.json`, then starts
-lanes C and D (`runs/queue_C.txt`, `runs/queue_D.txt`): Phase 1 GRPO seeds 1–3 (exam) + Phase 3 E-pilot (seed 0,
-dev). Log: `runs/auto.log`, `runs/lane_{C,D}.log`. When the E-pilot ends: pick E (Amendment 6), check its gate, then
-queue Phase 3 (rules delight, random, highest_grade, newest, upper; lower = base-model eval) × seeds 1–3 on the exam.
+## Running unattended (nohup; survives chat sessions)
+- Lane A (`runs/lane_A.log`): the 3e-5 pilot.
+- `scripts/auto_phase1.sh` (log `runs/auto.log`): once all 3 pilot runs have `DONE`, writes
+  `runs/phase1_lr/CHOSEN_LR.json` (best dev at step 60, ties → smaller LR) and starts:
+  - Lane C (`runs/queue_C.txt`): Phase 1 GRPO seed 1, seed 3 (150 steps, exam evals 0/50/100/150) → E-pilot random E=2 → upper E=1.
+  - Lane D (`runs/queue_D.txt`): Phase 1 GRPO seed 2 → E-pilot random E=1 → random E=4.
+  - ~2.5 h per Phase 1 run, ~1–1.5 h per E-pilot run (2 lanes share the GPU). Never run 3 model jobs at once (swap).
+- Check: `pgrep -fl "run_queue|auto_phase1|train_grpo|stream.py"`; `tail runs/lane_*.log`; `cat runs/auto.log`.
 
 ## Next steps, in order
-1. Review agent code, run all tests (`.venv/bin/python -m unittest`).
-2. Phase 1 LR choice: seed 1, 60 steps, LR ∈ {1e-5, 3e-5, 1e-4}, eval on dev → pick best (log it).
-3. Phase 1: 3 seeds × 150 steps GRPO at chosen LR (exam evals at 0/50/100/150). Check the gate in PREREGISTRATION.
-4. Phase 2: delight_tok and delight_seq, 3 seeds each, same settings.
-5. Build `scripts/stream.py` (Phase 3/4) on top of `src/rl.py`; then Phase 3 (6 rules × 3 seeds), Phase 4.
-6. Phase 5: false-delight audit, slices, figures, write-up, README, single repro notebook.
+1. LR chosen → log it in LOG.md (value + all three dev scores).
+2. E-pilot done → pick E (Amendment 6: best random-rule dev at round 10, ties → smaller); gate: upper E=1 > 52.0% dev,
+   else budget → 51 (20%). Log it. Queue **Phase 3** on the exam, seeds 1–3 (2 lanes, ~10 h):
+   `stream.py --rule {delight,random,highest_grade,newest,upper} --seed S --lr LR --epochs E --eval_set exam
+   --eval_rounds 0,2,4,6,8,10 --out runs/phase3/<rule>/seed<S>`. Lower bound = base exam (no run needed).
+3. Phase 1 done → gate (paired CI vs base, `src/stats.py`), seed SD (Amendment 2 switch at 1.5 points), figures
+   (`scripts/make_figures.py`), plain-English result in LOG.md. If the gate fails: 300 steps, chosen on dev (Amendment 5).
+4. Phase 4: delight with `--surprisal_source recomputed` (+ `--is_weight tis` secondary), seeds 1–3.
+5. Phase 2: `train_grpo.py --loss delight_tok|delight_seq`, seeds 1–3, chosen LR, 150 steps.
+6. Extensions if compute allows: 4b `--reward_noise 0.1` (delight, highest_grade, random); 4c `--baseline knn`
+   (delight, top_u, top_abs_u, random); random-reward GRPO control (needs a small flag in train_grpo.py).
+7. Phase 5: false-delight audit of the top-20 delight picks (Phase 3 seed 1 `picks.jsonl`; Claude first pass,
+   Revanth decides), slices + ship verdict, README, write-up (honest limits + who-did-what), one repro notebook.
 
-## How experiments run
-- Long runs are launched with `nohup` so they survive a Claude session ending. Each writes to `runs/<phase>/<condition>/seed<k>/`
-  and is resumable from `ckpt/`. PIDs are in `runs/*.pid`. Check with `ps -p <pid>` and `tail runs/.../metrics.jsonl`.
-- Run only ONE GPU job at a time on the Mac unless benchmarks show two fit (24 GB unified memory).
+## Known caveats to report (not bugs)
+- Pool keeps all untrained attempts → correct-preferring rules train on older attempts than "newest" (ages logged).
+- "upper" takes 10× more optimizer steps, not just 10× more data.
 
-## Rules for a resuming session
-- If "Last heartbeat" above is less than 30 minutes old, another session is active: only check progress, don't start jobs.
-- Otherwise update the heartbeat, then continue from "Next steps." Update this file and LOG.md as you go; commit and push to
-  the private repo (github.com/RevanthG1/delight-continual-learning) after each milestone.
-- Never: spend money, make the repo public, post/apply/submit anything, train on exam questions, or tune delight more than baselines.
+## Rules
+- If "Last heartbeat" is < 30 min old, another session is active: only check progress.
+- Never: spend money, make the repo public, post/apply/submit, train or tune on the exam, tune delight more than baselines.
+- Design change → new Amendment in PREREGISTRATION.md stating what results had been seen.
+- Commit + push after each milestone (private repo github.com/RevanthG1/delight-continual-learning).
+- Opus plans + builds correctness-critical code; Sonnet routine coding/research; Haiku monitoring.
+- Hand off again near ~380k tokens (`docs/HANDOFF_PROMPT.md` pattern).

@@ -203,3 +203,7 @@ memory allows.
   these differences mean little; the rising training reward says the model is learning *something* about sampled
   answers, which doesn't yet show up in its greedy answers. 3e-5 started at 22:21; the pre-registered rule (best dev
   at step 60, ties → smaller LR) decides.
+
+## 2026-12-16 23:00 — chat handoff (~360k tokens)
+- Main chat stopped at a clean point; nothing mid-edit. Background: the 3e-5 pilot (lane A) and `auto_phase1.sh`
+  (which launches Phase 1 + the E-pilot). Handoff prompt: `docs/HANDOFF_PROMPT.md`; live state: `docs/STATUS.md`.
