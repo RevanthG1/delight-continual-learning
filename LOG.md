@@ -111,3 +111,14 @@ The grader agreed with a careful reading on **20/20**. All 10 "incorrect" answer
 Saved as `results/phase0_handcheck_review.csv`; the `human_verdict` column is left for Revanth's final call.
 Also copied the Colab Phase 0 outputs into `results/phase0_colab_*` and confirmed the exam/dev id lists on
 the Mac are byte-identical to Colab's.
+
+**Stats/harness agent results + Amendment 1 (Claude, delegated, before any training result):**
+- Exam difficulty slices: easy 148, medium 112, hard 40. No GSM8K test question exactly matches a train
+  question (one near-duplicate exists, and it's in dev, not the exam), so there's no exam leakage through training data.
+- "Probe the Harness" read in full: its four fake-win bugs were all harness/bookkeeping issues (attempts reused
+  for many updates, a seed that never reached one arm, recomputed log-probs making an importance ratio exactly 1).
+  Our checks for these are in `docs/harness_checklist.md`.
+- The original statistics plan was too cautious (simulated 95% CIs covered 99–100%). Changed it **before seeing
+  any result**: the primary CI is now a bootstrap over questions of seed-averaged differences, plus the requirement
+  that all 3 seeds agree in sign; 97.5% CIs for the two Phase 3 primaries; a pilot (seed 0, dev set, no delight)
+  to choose how many passes over the picked attempts per round. Full text: Amendment 1 in `docs/PREREGISTRATION.md`.

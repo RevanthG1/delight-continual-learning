@@ -1,0 +1,6 @@
+# Extra libraries used on the Mac for analysis and plots (already installed on Colab).
+# Kept separate so the Colab notebook's exact-version check of requirements.txt still passes.
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+matplotlib==3.11.2

@@ -1,0 +1,215 @@
+"""
+Tests for src/stats.py, using made-up (synthetic) data where we know the right answer.
+Run with:  .venv/bin/python -m unittest tests.test_stats -v
+"""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+_SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from stats import (  # noqa: E402
+    difficulty_slice,
+    load_runs,
+    mean_ci_over_seeds,
+    paired_arrays,
+    paired_bootstrap_diff,
+    ship_verdict,
+    solution_steps,
+)
+
+
+def simulate(n_seeds, n_questions, true_diff, rng):
+    """Fake exam results: each question has its own difficulty; B adds `true_diff`."""
+    p_a = rng.uniform(0.2, 0.7, size=n_questions)
+    p_b = p_a + true_diff
+    a = (rng.random((n_seeds, n_questions)) < p_a).astype(float)
+    b = (rng.random((n_seeds, n_questions)) < p_b).astype(float)
+    return a, b
+
+
+class TestPairedBootstrap(unittest.TestCase):
+    def test_all_wrong_vs_all_right(self):
+        a = np.zeros((3, 300))
+        b = np.ones((3, 300))
+        r = paired_bootstrap_diff(a, b, n_boot=200)
+        self.assertEqual(r["diff"], 1.0)
+        self.assertEqual((r["ci_low"], r["ci_high"]), (1.0, 1.0))
+        self.assertEqual(r["per_seed"], [1.0, 1.0, 1.0])
+
+    def test_known_difference_recovered(self):
+        # B fixes exactly 30 of 300 questions (10 points) in every seed.
+        rng = np.random.default_rng(1)
+        a = (rng.random((3, 300)) < 0.4).astype(float)
+        b = a.copy()
+        wrong = np.where(a[0] == 0)[0][:30]
+        a[:, wrong] = 0
+        b[:, wrong] = 1
+        r = paired_bootstrap_diff(a, b, n_boot=2000)
+        self.assertAlmostEqual(r["diff"], 0.10)
+        self.assertTrue(r["ci_low"] > 0.0)
+        self.assertTrue(r["ci_low"] < 0.10 < r["ci_high"])
+
+    def test_direction_is_b_minus_a(self):
+        a = np.ones((3, 50))
+        b = np.zeros((3, 50))
+        self.assertEqual(paired_bootstrap_diff(a, b, n_boot=100)["diff"], -1.0)
+
+    def test_per_seed_differences(self):
+        a = np.zeros((3, 10))
+        b = np.zeros((3, 10))
+        b[0, :1] = 1   # seed 1: +10 points
+        b[1, :2] = 1   # seed 2: +20 points
+        r = paired_bootstrap_diff(a, b, n_boot=100)
+        np.testing.assert_allclose(r["per_seed"], [0.1, 0.2, 0.0])
+
+    def test_base_model_single_row_is_broadcast(self):
+        a = np.zeros(20)              # base model: one deterministic run
+        b = np.zeros((3, 20))
+        b[:, :5] = 1
+        self.assertAlmostEqual(paired_bootstrap_diff(a, b, n_boot=100)["diff"], 0.25)
+
+    def test_repeatable(self):
+        rng = np.random.default_rng(0)
+        a, b = simulate(3, 100, 0.05, rng)
+        self.assertEqual(paired_bootstrap_diff(a, b, n_boot=500, seed=7),
+                         paired_bootstrap_diff(a, b, n_boot=500, seed=7))
+
+    def test_shape_mismatch_raises(self):
+        with self.assertRaises(ValueError):
+            paired_bootstrap_diff(np.zeros((3, 10)), np.zeros((3, 11)))
+
+    def test_coverage(self):
+        """In repeated fake experiments the 95% CI should contain the truth most of the time.
+
+        Each simulation draws fresh questions (with their own difficulty) and
+        fresh seeds; the true difference is 5 points. We accept 85%+ coverage
+        (the exact rate wobbles because we only run 150 simulations).
+        """
+        rng = np.random.default_rng(123)
+        truth, hits, n_sims = 0.05, 0, 150
+        for k in range(n_sims):
+            a, b = simulate(3, 300, truth, rng)
+            r = paired_bootstrap_diff(a, b, n_boot=400, seed=k)
+            hits += r["ci_low"] <= truth <= r["ci_high"]
+        coverage = hits / n_sims
+        print(f"\n  bootstrap coverage in {n_sims} simulations: {coverage:.0%}")
+        self.assertGreaterEqual(coverage, 0.85)
+
+
+class TestMeanCI(unittest.TestCase):
+    def test_three_seeds(self):
+        mean, low, high = mean_ci_over_seeds([0.50, 0.52, 0.54])
+        self.assertAlmostEqual(mean, 0.52)
+        # sd = 0.02, se = 0.02/sqrt(3), t(0.975, df=2) = 4.303
+        self.assertAlmostEqual(high - mean, 4.3027 * 0.02 / np.sqrt(3), places=4)
+        self.assertAlmostEqual(mean - low, high - mean)
+
+    def test_single_value(self):
+        self.assertEqual(mean_ci_over_seeds([0.4]), (0.4, 0.4, 0.4))
+
+
+class TestDifficultySlice(unittest.TestCase):
+    def test_examples(self):
+        easy = "She has 3 apples.\nShe buys 2 more: 3+2=<<3+2=5>>5\n#### 5"
+        medium = "a\nb\nc\nd\n#### 1"
+        medium5 = "a\n\nb\nc\nd\ne\n#### 1"        # blank line is not counted
+        hard = "\n".join(["step"] * 6) + "\n#### 9"
+        self.assertEqual(solution_steps(easy), 2)
+        self.assertEqual(difficulty_slice(easy), "easy")
+        self.assertEqual(difficulty_slice("a\nb\nc\n#### 2"), "easy")   # 3 lines -> easy
+        self.assertEqual(difficulty_slice(medium), "medium")
+        self.assertEqual(solution_steps(medium5), 5)
+        self.assertEqual(difficulty_slice(medium5), "medium")
+        self.assertEqual(difficulty_slice(hard), "hard")
+
+    def test_real_gsm8k_style(self):
+        text = ("Janet sells 16 - 3 - 4 = <<16-3-4=9>>9 duck eggs a day.\n"
+                "She makes 9 * 2 = $<<9*2=18>>18 every day at the farmer's market.\n#### 18")
+        self.assertEqual(difficulty_slice(text), "easy")
+
+
+class TestShipVerdict(unittest.TestCase):
+    def setUp(self):
+        # 3 seeds x 90 questions: 30 easy, 30 medium, 30 hard.
+        self.slices = ["easy"] * 30 + ["medium"] * 30 + ["hard"] * 30
+        self.a = np.zeros((3, 90))
+
+    def test_ships_when_better_everywhere(self):
+        b = np.zeros((3, 90))
+        b[:, ::3] = 1    # +33 points spread over all slices
+        v = ship_verdict(self.a, b, self.slices, n_boot=500)
+        self.assertTrue(v["ships"])
+        self.assertIn("SHIPS", v["verdict"])
+        self.assertEqual(set(v["by_slice"]), {"easy", "medium", "hard"})
+
+    def test_no_ship_when_not_better_overall(self):
+        v = ship_verdict(self.a, self.a.copy(), self.slices, n_boot=500)
+        self.assertFalse(v["ships"])
+        self.assertFalse(v["better_overall"])
+        self.assertIn("not clearly better", v["verdict"])
+
+    def test_no_ship_when_worse_on_a_slice(self):
+        a = np.zeros((3, 90))
+        a[:, 60:] = 1            # reference gets every hard question right
+        b = np.zeros((3, 90))
+        b[:, :60] = 1            # delight gets every easy+medium right, every hard wrong
+        v = ship_verdict(a, b, self.slices, n_boot=500)
+        self.assertTrue(v["better_overall"])
+        self.assertEqual(v["worse_slices"], ["hard"])
+        self.assertFalse(v["ships"])
+        self.assertIn("clearly worse", v["verdict"])
+
+
+class TestLoader(unittest.TestCase):
+    def _write_run(self, root, name, config, files):
+        folder = os.path.join(root, name)
+        os.makedirs(folder)
+        with open(os.path.join(folder, "config.json"), "w") as f:
+            json.dump(config, f)
+        for filename, rows in files.items():
+            with open(os.path.join(folder, filename), "w") as f:
+                for row in rows:
+                    f.write(json.dumps(row) + "\n")
+
+    def test_phase1_and_phase3_folders(self):
+        def rows(correct):
+            return [{"index": i, "strict_correct": c, "format_ok": True, "lenient_correct": c,
+                     "gold_answer_text": "x\n#### 1", "output": "long text"}
+                    for i, c in enumerate(correct)]
+
+        with tempfile.TemporaryDirectory() as root:
+            self._write_run(root, "grpo_s1", {"loss": "grpo", "seed": 1},
+                            {"eval_step0.jsonl": rows([0, 0]), "eval_step50.jsonl": rows([1, 0])})
+            self._write_run(root, "delight_s1", {"rule": "delight", "seed": 1},
+                            {"eval_round2.jsonl": rows([1, 1]),
+                             "metrics.jsonl": [{"round": 2, "train_examples_used": 52}]})
+            df = load_runs(os.path.join(root, "*"))
+            self.assertNotIn("output", df.columns)
+            self.assertEqual(sorted(df["condition"].unique()), ["delight", "grpo"])
+            grpo50 = df[(df.condition == "grpo") & (df.step_or_round == 50)]
+            self.assertEqual(list(grpo50.strict_correct), [1.0, 0.0])
+            self.assertEqual(df[df.condition == "delight"].examples_used.iloc[0], 52)
+            self.assertTrue((df["slice"] == "easy").all())
+            a, b, seeds, idx = paired_arrays(df, "grpo", "grpo", 50)
+            self.assertEqual(seeds, [1])
+            self.assertEqual(idx, [0, 1])
+
+    def test_duplicate_condition_seed_is_an_error(self):
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("run_a", "run_b"):
+                self._write_run(root, name, {"condition": "grpo", "seed": 1},
+                                {"eval_step0.jsonl": [{"index": 0, "strict_correct": 1}]})
+            with self.assertRaises(ValueError):
+                load_runs(os.path.join(root, "*"))
+
+
+if __name__ == "__main__":
+    unittest.main()

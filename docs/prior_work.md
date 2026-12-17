@@ -9,8 +9,9 @@ re-read by Revanth or Claude before citing.
 **Partially.** No paper applies delight or the Kondo gate to language-model RL as its method, and
 nothing picks attempts by delight in a streaming / budgeted LLM setting. Closest:
 
-- **Probe the Harness** (arXiv 2610.02911, Taiheng Pan, Oct 2026). Stale-data RL on GSM8K with
-  Qwen2.5-Math-1.5B and Qwen2.5-0.5B, GRPO + LoRA: nearly our setup. Cites Delightful Distributed PG
+- **Probe the Harness** (arXiv 2610.02911, Taiheng Pan, Oct 2026). Stale-data RL on GSM8K. Correction
+  after reading the paper: main experiments are Qwen2.5-Math-1.5B with full fine-tuning; Qwen2.5-0.5B and LoRA
+  each appear only in one appendix row. Still close to our setup. Cites Delightful Distributed PG
   but uses its own surprisal-based down-weighting (SAN), not delight. Main point: four setup bugs
   produced a fake win; ends with a checklist ("PTH"). **Read before Phase 3/4.**
 - **Target Policy Optimization** (2604.06159, Kaddour, Apr 2026): delight only as a toy-task baseline.

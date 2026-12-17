@@ -107,3 +107,35 @@ Using the Phase 3 stream at the same settings, 3 seeds:
 If compute runs short, cut in this order: (1) Phase 4 IS variant, (2) Phase 3 secondary baseline,
 (3) evaluation rounds 2/6 (keep 0, 4, 8, 10), (4) Phase 2 delight-seq. Seeds are never cut below 3 for any
 reported comparison.
+
+---
+
+## Amendment 1 (2026-12-16 ~19:10 PST, BEFORE any training result exists)
+
+Made by Claude (delegated) after the stats helper agent simulated the original plan. No Phase 1–4 run had
+started, so no result could have influenced these changes.
+
+1. **Primary CI method changed.** The original two-level bootstrap (resample seeds *and* questions) counts part of
+   the noise twice. In simulation (3 seeds × 300 questions) its 95% CI was about 1.5× too wide (99–100% coverage).
+   **New primary:** for each exam question, average the paired difference over the 3 seeds; bootstrap those 300
+   per-question values (10,000 resamples) for the 95% CI. **A difference counts only if (a) this CI excludes 0 AND
+   (b) all 3 per-seed differences have the same sign.** Rule (b) guards against seed luck, which the question
+   bootstrap alone doesn't fully capture with only 3 seeds. The old two-level CI is still reported as a cautious
+   secondary.
+2. **Two primary comparisons in Phase 3** (delight vs highest-grade, delight vs random): each uses a **97.5%** CI
+   (Bonferroni correction for 2 comparisons) instead of 95%.
+3. **Phase 3/4 learning rate** = the Phase 1 learning rate (the original text didn't say).
+4. **Phase 3/4 per-round training:** split the picked attempts into near-equal minibatches of at most 8
+   (26 → 9/9/8); loss = token-mean within each minibatch; one optimizer step per minibatch; **E** passes (epochs)
+   over the picked set. **E ∈ {1, 2, 4} is chosen in a pilot on the dev set**, using **seed 0** (not one of the
+   reported seeds 1–3) and only the **random**, **upper-bound** and **lower-bound** rules. Delight is never used to
+   choose E, so it can't be tuned in delight's favour. Pilot gate: the upper bound must beat the lower bound on dev
+   at round 10. If no E passes, the budget is too small to show anything; we'd then log that and raise the budget
+   to 20% (51 per round) before running any reported seed.
+5. **Slices:** exam slice sizes are easy 148 / medium 112 / hard 40. The hard slice is small (CI roughly ±18 points),
+   so "not significantly worse on any slice" is a weak check there. We'll say that plainly in the write-up.
+6. **Harness checks** from `docs/harness_checklist.md` become required tests before Phase 3: unique attempt IDs
+   (no attempt trained twice; `train_examples_used` counted from unique IDs); within a seed, all rules share question
+   order and the round-0 attempts; the picking rule has its own random generator; stored sampling log-probs are kept
+   separate from recomputed ones; the step-0 exam equals the base model; greedy-eval noise is measured on the Mac
+   (exam re-run at batch 32, plus once at batch 8).
