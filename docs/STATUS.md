@@ -1,6 +1,6 @@
 # STATUS (live): read this first when resuming
 
-Last heartbeat: 2026-12-17 02:26 PST (main session, Claude; Phase 1 running)
+Last heartbeat: 2026-12-17 08:30 PST (main session, Claude; Amendment 7, runs queued)
 
 ## Done
 - **Phase 0:** base model 140/300 = 46.7% exam (Colab T4 = Mac; Mac eval deterministic). Dev base = 52.0%.
@@ -25,6 +25,12 @@ Last heartbeat: 2026-12-17 02:26 PST (main session, Claude; Phase 1 running)
   delight/highest_grade/random/newest/upper) in lanes E and F (`runs/queue_{E,F}.txt`). If a gate fails it stops and logs why.
 - `scripts/keep_awake.sh`: `caffeinate -i` while any job runs (exits on its own).
 - Check: `pgrep -fl "run_queue|auto_phase1|train_grpo|stream.py"`; `tail runs/lane_*.log`; `cat runs/auto.log`.
+
+## Phase 1 so far (150 steps, exam; base 46.7%)
+- seed 1: 45.3%, seed 2: 52.3%, seed 3 running (~14:15). Gate can't pass at 150 (seed 1 < base) → **Amendment 7**:
+  each seed continues to step 300 (`scripts/auto_phase1_ext.sh`, lanes G/H after D/C; log `runs/auto_ext.log`).
+- `auto_phase3.sh` now waits for step-300 evals + E-pilot; Phase 3 launches iff the budget gate passes (Phase 1 gate
+  recorded only, Amendment 7.3). Runs take ~2× the old estimates.
 
 ## Next steps, in order
 1. ~~LR chosen → log it~~ (done 02:25: 3e-5).

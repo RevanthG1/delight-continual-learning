@@ -212,3 +212,20 @@ Qwen2.5-0.5B-Instruct GSM8K 49.6 → 54.3 (+4.7) with far more compute than ours
    the base model's dev score (52.0%, = the lower bound) at round 10; if not, raise the budget to 20% as already stated.
 2. **Run order** (Phase 3 is the core, so it goes before the Phase 2 replication): Phase 1 (3 seeds) and the E-pilot
    in parallel → Phase 3 → Phase 4 → Phase 2 → extensions (4b, 4c, random-reward control).
+
+## Amendment 7 (2026-12-17 ~08:25 PST). Seen at this point: Phase 1 exam accuracy at steps 0/50/100/150 for seeds 1 and 2 (seed 1: 46.7/47.3/47.7/45.3; seed 2: 46.7/47.3/50.7/52.3), seed 3 step 0 (46.7), and their training curves. No E-pilot or Phase 3/4 result exists.
+1. **The Phase 1 gate cannot pass at 150 steps.** Seed 1 is below the base (−1.3 points), so rule (b) of Amendment 1
+   (all seeds same sign) fails whatever seed 3 shows. Seed 3 still runs to step 150 and all three are reported.
+2. **Pre-registered fix (Amendment 5.2): 300 steps.** 300 was fixed before any Phase 1 result, so nothing is chosen
+   from data and no dev search is needed. Implementation: each seed's run **continues from its own step-150 checkpoint
+   to step 300** (exam evals at 200, 250, 300). This is the same computation as a fresh 300-step run (constant LR after
+   warm-up; question order and random state come from the seed and the checkpoint; resume was tested to reproduce an
+   uninterrupted run exactly). The gate is then judged at step 300 with `scripts/phase1_gate.py --step 300`.
+3. **No further looks.** 300 is the last Phase 1 extension. If the gate fails at 300 too, Phase 1 is reported as
+   "plain GRPO did not clearly beat the base model within our compute," and Phase 3 still runs **if and only if** the
+   E-pilot budget gate passes (upper bound beats base on dev). Reason: Phase 3's question is relative (which rule is
+   better), and the E-pilot gate checks directly whether the stream's training moves the model. The Phase 1 null would
+   then be stated prominently next to every Phase 3 result.
+4. **Seed spread.** With 2 seeds the step-150 seed SD is ~5 points, far above Amendment 2's 1.5 threshold, so the
+   two-level CI will very likely be primary, and the honest detectable-effect statement will be large. Phase 3 adds
+   seeds 4 and 5 if compute allows (Amendment 2).

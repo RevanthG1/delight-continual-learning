@@ -228,3 +228,20 @@ memory allows.
 - Plain English: all three are within normal noise for 200 questions (about ±7 points), so this picks a reasonable
   middle step size rather than proving 3e-5 is best. Format compliance rose with training (93% → 95.5–98%).
 - 02:24 lanes C (seed 1, seed 3, then random E=2, upper E=1) and D (seed 2, then random E=1, E=4) started.
+
+## 2026-12-17 08:25 — Phase 1 seeds 1–2 done (150 steps); gate cannot pass at 150; Amendment 7
+- Exam strict accuracy (300 q; base 46.7%), steps 0/50/100/150: **seed 1: 46.7 / 47.3 / 47.7 / 45.3%**;
+  **seed 2: 46.7 / 47.3 / 50.7 / 52.3%**. Step-0 = base for every seed (300/300 identical answers: harness check OK).
+- Provisional 2-seed gate (`scripts/phase1_gate.py`): +2.2 points, question-bootstrap CI −2.7 to +7.0, two-level
+  −5.2 to +9.3; seeds disagree (−1.3, +5.7). Seed SD ≈ 5 points (2 seeds).
+- Training curves (mean per 30 steps): reward on sampled answers rose (seed 1: 0.51 → 0.56–0.59; seed 2:
+  0.51 → 0.63); mean token surprisal fell (0.22–0.26 → 0.11–0.12); format compliance rose to ~97%.
+  Plain English: the model became more confident and better formatted, and its *sampled* answers improved, but its
+  *greedy* exam answers (the pre-registered metric) didn't clearly improve. This "sharpening" pattern is common in
+  small-model RL; it's an observation, not a tested claim.
+- Each Phase 1 run took ~5 h 50 min with two lanes sharing the GPU (estimate was 2.5 h). Plan timings are ~2× too short.
+- **Claude decided (delegated), Amendment 7:** the gate fails at 150 by rule (b) regardless of seed 3; the
+  pre-registered fix (300 steps, fixed in Amendment 5) is run by continuing each seed from its step-150 checkpoint
+  (`scripts/auto_phase1_ext.sh`: lane G = seeds 1, 2 after lane D; lane H = seed 3 after lane C; config match
+  verified). 300 is the last extension. Phase 3 now depends only on the E-pilot budget gate; the Phase 1 gate is
+  recorded and reported. `scripts/auto_phase3.sh` restarted with these rules.
