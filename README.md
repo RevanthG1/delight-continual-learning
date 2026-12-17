@@ -40,10 +40,11 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
 | | Exam accuracy (300 q) |
 |---|---|
 | Base model | 46.7% |
-| Plain GRPO, 150 steps (seeds 1 / 2 / 3) | 45.3% / 52.3% / ⟨TBD⟩ |
+| Plain GRPO, 150 steps (seeds 1 / 2 / 3) | 45.3% / 52.3% / 52.3% (mean 50.0%) |
 | Phase 3, round 10 (mean of 3 seeds): delight / highest-grade / random / newest / upper | ⟨TBD⟩ |
 
-- **Phase 1:** ⟨TBD⟩. Training reward rose and the model became more confident (surprisal fell), but greedy exam
+- **Phase 1:** +3.3 points over the base on average, but the 95% CI is −3.0 to +9.3 and one seed got worse,
+  so plain training did not clearly help. Training reward rose and the model became more confident (surprisal fell), but greedy exam
   accuracy moved by about as much as seed-to-seed noise (~5 points).
 - **A failure worth knowing:** training 4 passes over each small picked set made the model collapse (0% on dev,
   answers no longer in the required format). The pre-registered pilot caught this before the main experiment.

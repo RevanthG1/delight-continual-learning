@@ -1,6 +1,6 @@
 # STATUS (live): the single source of truth when resuming. Read all of it.
 
-Last heartbeat: 2026-12-17 13:47 PST — active chat (watcher running; see Next steps).
+Last heartbeat: 2026-12-17 14:07 PST — active chat (watcher running; see Next steps).
 (The active chat runs `scripts/watch_next.sh` in the background: it refreshes the line above every 20 min and exits on
 seed 3 step 150, a failed lane/Traceback, or new auto_phase3 activity. A new chat after a handoff: restart it.)
 State at handoff: seed 3 step 53/150 (exam 43.0% at step 50); random_E4 round 8/10 (collapsed, reward 0.000);
@@ -49,8 +49,7 @@ Target: Phase 3 done by ~10:00 12/18; submission package (short write-up, figure
 - If a lane dies: `stream.py` resumes from `ckpt/state.pt` when rerun with the same args (config check).
 
 ## Next steps, in order
-1. Seed 3 reaches step 150 → `.venv/bin/python scripts/phase1_gate.py --step 150 --out results/phase1_gate_step150.json`
-   (this is now the Phase 1 result; Amendment 8), log in plain English, push.
+1. DONE 14:20: Phase 1 at 150 = mean 50.0% vs base 46.7%, +3.3, two-level CI −3.0 to +9.3, gate not passed.
 2. DECISION.json written → verify E choice + budget gate, log in plain English.
 3. While Phase 3 runs: Phase 1 figure (`scripts/make_figures.py --phase 1`); Phase 3 analysis script (paired
    delight vs highest_grade / random at round 10, two-level 97.5% CI); README landing page (drafted); teach Revanth the project in plain English (they must be able to explain it themselves).

@@ -281,3 +281,14 @@ memory allows.
   E-pilot (upper E1 now, random E2 after seed 3), the pre-registered E/budget decision, and Phase 3.
 - Plain English: instead of training the plain model longer (a side question), the computer now goes straight to the
   main experiment, so it can finish tonight and leave tomorrow for the write-up.
+
+## 2026-12-17 14:19 PST — Phase 1 result (3 seeds, step 150; Amendment 8: this is the Phase 1 result)
+- Exam (300 q, base 46.7%) at step 150: **seed 1 45.3%, seed 2 52.3%, seed 3 52.3%** (mean 50.0%, seed SD 4.0 pts).
+  Seed 3 curve: 46.7 / 43.0 / 49.7 / 52.3% at steps 0/50/100/150.
+- Difference vs base **+3.3 points**; primary (two-level, Amendment 2) 95% CI **−3.0 to +9.3**; question-bootstrap CI
+  −1.2 to +7.8. Seeds disagree in sign (−1.3, +5.7, +5.7). **Gate not passed** ().
+  Step-0 harness check 300/300 identical for all 3 seeds.
+- Plain English: on average plain RL training added about 3 points on the exam, but that is within what luck can
+  produce (the error bar crosses zero) and one seed got slightly worse. So we can't claim plain training helps
+  here. Two of three seeds did improve ~6 points, which hints at a small real effect that 3 seeds can't confirm.
+- E-pilot: upper E1 at round 4/10, random E2 started 14:19 (after seed 3). Phase 3 starts automatically after both.
