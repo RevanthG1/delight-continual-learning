@@ -58,4 +58,18 @@ Dec 13, 2026 question. It does **not** test long agent tasks.
   so Colab can read it.
 - Asked Claude to create the private GitHub repo (account RevanthG1). Stays private until Revanth says otherwise.
 
+**Claude (later, same day):**
+- Reviewed the code agent's work: grader, 65 passing unit tests, pinned versions (confirmed on PyPI),
+  notebook (not yet run: needs a GPU).
+- Pushed to the private GitHub repo and uploaded the project folder to Revanth's Drive.
+- Both prior-work searches finished; summary in `docs/prior_work.md`. Claude personally re-checked the
+  two findings that matter most (open-instruct PR #1628; UAACC/grpo_exploration repo).
+
+**Key prior-work finding:** delight as a *loss gate* on small LLMs has been tried informally (several
+GitHub projects, incl. one with our exact model and task) with null results. Delight as a rule for
+*choosing which one-try attempts to train on under a budget*, especially stale ones, appears untested.
+
+**Proposed change (waiting for Revanth):** shrink Phase 2 to a short replication; make Phases 3–4 the
+core; add a pick-by-|advantage| baseline (Phase 3) and an importance-sampling baseline (Phase 4).
+
 **Results:** none yet.
