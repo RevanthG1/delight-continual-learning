@@ -199,3 +199,8 @@ Qwen2.5-0.5B-Instruct GSM8K 49.6 → 54.3 (+4.7) with far more compute than ours
 4. From `docs/research/trajectory_context.md`: GS1's baseline is a similarity-weighted average of *other* rollouts'
    rewards (self excluded); its similarity kernel isn't public. Our kNN baseline (16 nearest other questions by
    base-model embedding, self excluded) is described as "a simplified GS1-style baseline," never as GS1 itself.
+5. (Amendment 5, cont.) From `docs/research/delight_formulas.md`: our token gate matches the papers and DeepMind's
+   `egg` code. Change: **delight picks only attempts with χ > 0** (the paper's λ = 0 variant); if fewer than `budget`
+   qualify, it trains on fewer and logs it. (Expected to almost never bind: each round has ~100+ correct attempts.)
+   Kept as designed, with reasons recorded: mean (not summed) token surprisal for the sequence score, so long answers
+   aren't favoured just for being long; running-mean rather than per-question baseline (one try per question).
