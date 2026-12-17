@@ -197,3 +197,9 @@ memory allows.
 - Timing: ~1.3 h per Phase 3 run with another job sharing the GPU. Three model processes at once cause heavy swapping,
   so we run at most two.
 - LR pilot at step 30 (dev): 1e-5 → 53.5%, 1e-4 → 44.5% (base 52.0%). Decision waits for step 60 (Amendment 4).
+- 22:20 LR pilot, 2 of 3 done (dev, 200 questions, base 52.0%): **1e-5 → 50.0%**, **1e-4 → 51.0%** at step 60
+  (step 30: 53.5% and 44.5%). Training reward rose (1e-5: 0.48 → 0.52; 1e-4: 0.50 → 0.59 from the first to the last
+  20 steps), but dev accuracy didn't. Plain-English reading: with 200 dev questions, ±7 points is normal noise, so
+  these differences mean little; the rising training reward says the model is learning *something* about sampled
+  answers, which doesn't yet show up in its greedy answers. 3e-5 started at 22:21; the pre-registered rule (best dev
+  at step 60, ties → smaller LR) decides.
