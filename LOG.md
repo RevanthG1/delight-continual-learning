@@ -173,3 +173,4 @@ memory allows.
   trajectory_context,delight_formulas}.md`. LR pilot at step ~15/60 in both lanes.
 - 20:27: a usage limit paused all five agents for a few minutes; resumed them where they stopped. GPU runs were unaffected (LR pilot at step 21/60 in both lanes).
 - Research note 1 in (small-model RL recipes): expect a modest Phase 1 gain (~+2 to +6 points). Added an optional random-reward control (Amendment 5).
+- Research notes 2–3 in: no published multi-rollout selection method fits a one-try stream; |advantage| picking added to Phase 4c only. Trajectory's GS1 = similarity-weighted baseline over other rollouts; ours is a simplified version and will be called that. Funding figures conflict across sources, so the write-up won't quote any.

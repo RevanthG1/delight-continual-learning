@@ -191,3 +191,11 @@ Qwen2.5-0.5B-Instruct GSM8K 49.6 → 54.3 (+4.7) with far more compute than ours
 1. **Optional control (after the core phases, if compute allows): GRPO with random 0/1 rewards** (same settings,
    3 seeds). If it gains as much as real GRPO, Phase 1's gain isn't evidence of learning from the reward signal.
 2. The Phase 1 gate stays as written. If it fails, the first fix is more steps (300), chosen on dev, not on the exam.
+3. (Amendment 5, cont.) From `docs/research/selection_baselines.md`: published selection methods (PODS, GRESO,
+   difficulty/learnability filtering) need several attempts per question, so they don't apply to one-try streams.
+   The applicable one is picking by |advantage| (as in prioritized rollout replay, 2606.04560). Under the running-mean
+   baseline, |U| ranks all correct attempts first when the baseline is < 0.5 and all wrong ones first when it's > 0.5,
+   so it's degenerate there; it is added as **top_abs_u** only in Phase 4c (similar-questions baseline), alongside top_u.
+4. From `docs/research/trajectory_context.md`: GS1's baseline is a similarity-weighted average of *other* rollouts'
+   rewards (self excluded); its similarity kernel isn't public. Our kNN baseline (16 nearest other questions by
+   base-model embedding, self excluded) is described as "a simplified GS1-style baseline," never as GS1 itself.
