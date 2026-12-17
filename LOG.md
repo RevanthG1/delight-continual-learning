@@ -69,7 +69,14 @@ Dec 13, 2026 question. It does **not** test long agent tasks.
 GitHub projects, incl. one with our exact model and task) with null results. Delight as a rule for
 *choosing which one-try attempts to train on under a budget*, especially stale ones, appears untested.
 
-**Proposed change (waiting for Revanth):** shrink Phase 2 to a short replication; make Phases 3–4 the
+**Proposed change :** shrink Phase 2 to a short replication; make Phases 3–4 the
 core; add a pick-by-|advantage| baseline (Phase 3) and an importance-sampling baseline (Phase 4).
+
+**Revanth decided (2026-12-16): shift focus.**
+- Phase 2 becomes a short replication/calibration of delight as a GRPO loss gate (cite UAACC/grpo_exploration,
+  teilomillet/retrain and others). Its job is to confirm our training setup works, not to claim novelty.
+- Phases 3–4 (choosing one-try attempts under a 10% budget; stale vs. recomputed surprisal) are the core.
+- Added baselines: pick-by-|advantage| in Phase 3; an importance-sampling-corrected baseline in Phase 4.
+- We will never claim "first to implement delight for LLMs" (open-instruct PR #1628 and others did).
 
 **Results:** none yet.
