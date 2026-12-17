@@ -104,3 +104,10 @@ public, no posting or applying anywhere. Decisions Claude makes under this deleg
 - Main compute = this Mac (Apple M5 Pro, 24 GB, Metal GPU), which runs unattended without disconnects.
   Colab is the backup and the cross-check. Phase 0 will be re-run on the Mac so every comparison uses the same hardware.
 - Full design for Phases 1–4 written in `docs/PREREGISTRATION.md` **before any training result exists.**
+
+**Phase 0 hand-check, first pass (Claude):** read all 20 sampled answers (10 graded correct, 10 incorrect).
+The grader agreed with a careful reading on **20/20**. All 10 "incorrect" answers are real model mistakes
+(e.g. 204 + 160 + 330 written as 794; coin total $30 instead of $31; misread questions), not parsing errors.
+Saved as `results/phase0_handcheck_review.csv`; the `human_verdict` column is left for Revanth's final call.
+Also copied the Colab Phase 0 outputs into `results/phase0_colab_*` and confirmed the exam/dev id lists on
+the Mac are byte-identical to Colab's.

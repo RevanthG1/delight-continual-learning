@@ -1,0 +1,13 @@
+{
+  "n": 300,
+  "strict_accuracy": 0.4666666666666667,
+  "strict_ci95": [
+    0.41099010312059053,
+    0.5231861255459253
+  ],
+  "format_compliance": 0.94,
+  "lenient_accuracy": 0.4533333333333333,
+  "truncation_rate": 0.04,
+  "batch_size": 32,
+  "max_new_tokens": 512
+}

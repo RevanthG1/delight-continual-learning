@@ -1,0 +1,16 @@
+{
+  "timestamp_utc": "2026-12-17T02:35:15.110564+00:00",
+  "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "gpu": "Tesla T4",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "model_commit": null,
+  "batch_size": 32,
+  "max_new_tokens": 512,
+  "transformers": "5.27.1",
+  "peft": "0.22.0",
+  "datasets": "5.2.0",
+  "accelerate": "1.16.0",
+  "trl": "1.20.0"
+}
