@@ -221,3 +221,10 @@ memory allows.
 - 2026-12-17 01:55: the 3e-5 pilot paused ~1 h 50 min (step 34: 5886 s). Cause (from `pmset -g log`): lid closed on
   battery at 00:02 (7% charge) → clamshell sleep; woke when plugged in at 01:50. `caffeinate -i` can't stop lid-close
   or low-battery sleep. No harm to the run (it resumed); Phase 1 start slips to ~02:45.
+
+## 2026-12-17 02:25 — learning rate chosen (pre-registered rule); Phase 1 + E-pilot launched
+- LR pilot, dev (200 q, base 52.0%), step 30 → step 60: **1e-5: 53.5 → 50.0%**, **3e-5: 49.0 → 54.5%**,
+  **1e-4: 44.5 → 51.0%**. Rule (best dev at step 60, ties → smaller): **LR = 3e-5** (auto, `runs/phase1_lr/CHOSEN_LR.json`).
+- Plain English: all three are within normal noise for 200 questions (about ±7 points), so this picks a reasonable
+  middle step size rather than proving 3e-5 is best. Format compliance rose with training (93% → 95.5–98%).
+- 02:24 lanes C (seed 1, seed 3, then random E=2, upper E=1) and D (seed 2, then random E=1, E=4) started.
