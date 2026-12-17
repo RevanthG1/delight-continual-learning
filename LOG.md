@@ -177,3 +177,23 @@ memory allows.
 - Research note 4 in (delight formulas): our gate matches the papers; delight selection now requires χ > 0 (paper's λ=0 variant). All four research notes are in docs/research/.
 - 20:44 (scheduled check, Claude; another session active, so no jobs touched): LR pilot both lanes alive, at step 21/60, but step 21 took ~32 min instead of ~1 min.
   The Mac is swapping hard (14.5 of 15 GB swap used), likely two training lanes plus the five agents. Suggest running one lane at a time if steps stay slow.
+- ~21:00 (Opus agent, before any Phase 3 result): `scripts/stream.py` + `tests/test_stream.py` built. Phase 3/4 choices where
+  the pre-registration is silent (full list in the script's docstring and every run's config.json "notes"):
+  **minibatch normaliser = tokens in that minibatch** (incl. U = 0 answers), the same for every rule; Amendment 1's
+  "at most 8 (26 → 9/9/8)" contradicts itself, so the worked example is followed: round(n/8) near-equal minibatches;
+  minibatch membership shuffled per (seed, round, epoch); warm-up counts optimizer steps actually taken; picked U = 0
+  attempts count as used; rules see the training (possibly noisy) reward; TIS weight computed right before each
+  minibatch against the stored log-probs; kNN neighbours = other questions observed so far incl. the current round.
+
+## 2026-12-16 ~21:30 — stream experiment built and reviewed
+- `scripts/stream.py` + `tests/test_stream.py` (Opus agent): 142/142 tests pass. Verified by tests: identical round-1
+  attempts across rules, no attempt trained twice, correct example counts, noise only flips training rewards, TIS uses
+  stored log-probs and caps at 2, byte-identical resume. Its 11 small implementation choices are in every run's
+  config.json and the agent's LOG entry above.
+- Claude fixed `src/stats.py` so it reads Phase 1/2 configs (settings stored under "args").
+- **Known confounds to report honestly (by design, not bugs):** (1) the pool keeps every untrained attempt, so rules
+  that prefer correct attempts (delight, highest-grade) train on older attempts than "newest" does; picked-attempt ages
+  are logged per round and will be shown. (2) "upper bound" takes 10× more optimizer steps, not only 10× more data.
+- Timing: ~1.3 h per Phase 3 run with another job sharing the GPU. Three model processes at once cause heavy swapping,
+  so we run at most two.
+- LR pilot at step 30 (dev): 1e-5 → 53.5%, 1e-4 → 44.5% (base 52.0%). Decision waits for step 60 (Amendment 4).

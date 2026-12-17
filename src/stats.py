@@ -387,6 +387,8 @@ _EVAL_FILE = re.compile(r"^eval_(step|round)(\d+)\.jsonl$")
 
 
 def _condition_of(config, folder):
+    # train_grpo.py stores its settings under "args"; look there too.
+    config = {**config.get("args", {}), **config}
     for key in ("condition", "loss", "rule"):
         if config.get(key) is not None:
             return str(config[key])
@@ -441,7 +443,7 @@ def load_runs(pattern):
         with open(config_path) as f:
             config = json.load(f)
         condition = _condition_of(config, folder)
-        seed = config.get("seed")
+        seed = config.get("seed", config.get("args", {}).get("seed"))
         key = (condition, seed)
         if key in seen:
             raise ValueError(f"Two run folders for condition={condition!r}, seed={seed!r}: "

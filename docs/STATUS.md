@@ -1,6 +1,6 @@
 # STATUS (live): read this first when resuming
 
-Last heartbeat: 2026-12-16 20:28 PST (main session, Claude)
+Last heartbeat: 2026-12-16 21:30 PST (main session, Claude)
 
 ## Where things are
 - Phase 0: DONE on Colab and Mac (both 140/300 = 46.7%).
@@ -9,7 +9,7 @@ Last heartbeat: 2026-12-16 20:28 PST (main session, Claude)
   Lane B: 1e-4. Each run ~45–60 min. Pick the LR by dev accuracy at step 60 (Amendment 4), log it, then queue Phase 1.
 - Design for Phases 1–4: `docs/PREREGISTRATION.md` (fixed; changes must be logged in LOG.md).
 - Code DONE + reviewed: `src/rl.py`, `scripts/train_grpo.py`, `src/stats.py`, `scripts/make_figures.py`,
-  `docs/harness_checklist.md`. 114 tests pass. NOT yet built: `scripts/stream.py` (Phase 3/4): build with an Opus
+  `docs/harness_checklist.md`. 114 tests pass. DONE: `scripts/stream.py` (Phase 3/4) built by an Opus
   agent after 20:10 (complex, harness-bug-prone), following PREREGISTRATION Amendments 1 and 4 + harness_checklist.
 - Python env: `.venv/` (uv, Python 3.12). Always run `.venv/bin/python`.
 
