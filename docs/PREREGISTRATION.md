@@ -169,3 +169,16 @@ Added because they matter for a production continual-learning setting (noisy gra
   for one-try attempts.
 - **Cost reporting (all phases):** wall-clock seconds and tokens processed per rule, split into sampling, scoring
   (forward only) and training (forward + backward), so results can be read as "accuracy per unit of compute."
+
+## Amendment 4 (2026-12-16 ~19:55 PST, BEFORE any training result exists)
+
+From the training-code smoke tests (3 steps each; not results):
+1. **Training max_new_tokens 400 → 512** (same as evaluation). At 400, about 25% of sampled attempts were cut off and
+   scored 0, which would partly reward *shorter* answers instead of better math. Applies to all phases.
+2. **Precision fp32** for sampling and training: bf16's log-prob rounding error (up to 0.26 nats) is as large as the
+   surprisal effects we measure. Costs ~35% more time.
+3. Confirmed implementation details: group std uses n−1; LR warm-up = (step+1)/6 × LR for steps 0–4; the token-average
+   denominator counts all tokens in the step (including zero-advantage answers); if every advantage is 0, no optimizer
+   step at all.
+4. LR pilot (Phase 1) evaluates on dev at steps 0, 30 and 60; the LR with the best dev accuracy at step 60 wins
+   (ties → the smaller LR).

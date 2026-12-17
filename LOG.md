@@ -129,3 +129,40 @@ the Mac are byte-identical to Colab's.
   20:10 usage reset. Planned in `docs/STATUS.md`. Amendment 3 (before results) adds optional production-relevant
   extensions: a noisy-grader "false delight" stress test, the GS1-style baseline as a main condition, and
   compute-cost reporting per rule.
+
+**Training code built and checked on the Mac (Claude, RL-code agent, 2026-12-16, before any Phase 1 run):**
+- `src/rl.py` (sampling, log-probs, GRPO advantages, pg / delight losses, micro-batched train step, Phase-0-identical
+  evaluation, checkpoints), `scripts/train_grpo.py` (Phases 1–2, resumable), `scripts/eval_base_mac.py`,
+  `tests/test_rl.py` (21 tests, CPU, tiny random Qwen2 + real tokenizer; full suite 114 tests pass).
+- **Precision: fp32 on the Mac.** bf16 is only ~1.3–1.5× faster (64 attempts: sampling 13.9 s vs 21.2 s; train step
+  18.0 s vs 23.2 s) but its stored log-probs differ from `generate()`'s by up to 0.26 nats (mean 0.008); fp32: max
+  3.9e-5, mean 1.7e-6. `generate()`'s processed scores equal its raw logits exactly (no hidden top-k/top-p/penalty).
+- **Batch sizes:** sampling 128 at once (64 → 21 s, 128 → 32 s); training micro-batch 8 with gradient checkpointing
+  (64 answers ≈ 23 s; without checkpointing memory reached 17 GB and swapped). Eval batch 32 (fixed), 300 exam ≈ 203 s.
+- **Phase 0 on the Mac** (fp32, `rl.evaluate`, fresh LoRA): strict **46.7% (140/300)**, format 93.7%, lenient 45.3%,
+  truncated 4.7%. Colab: 140/300, format 94.0%. 254/300 answers word-for-word identical; 2 strict flips (one each way),
+  3 format flips. Mac greedy eval is deterministic: a repeat at batch 32 and a run at batch 8 both gave 300/300
+  identical answers.
+- Smoke runs (3 steps each loss, `runs/smoke/`): all work; a resumed run reproduced the uninterrupted run exactly
+  (same rewards, loss, grad norm). Training sampling (T=1.0, 400 tokens) truncates ~25% of attempts at step 0.
+- Interpretations of under-specified details (decided before results): group std = sample std (n−1, as TRL);
+  warm-up LR = (step+1)/6 × LR for steps 0–4; token-mean denominator N counts all 64 answers' tokens, including
+  zero-advantage ones; if every advantage is 0 the optimizer does not step at all.
+
+## 2026-12-16 ~19:55 — training code reviewed; Phase 1 LR pilot launched
+
+**Claude (review):** read `src/rl.py`'s core math line by line (batch building with left padding and position ids,
+log-prob slicing, GRPO advantages, policy-gradient loss sign, delight token/sequence gates, micro-batched train step).
+No bugs found. 114/114 tests pass. Mac Phase 0 = Colab Phase 0 (140/300); Mac evaluation is deterministic
+(identical answers on repeat and at batch 8).
+
+**Smoke-test observations (3 steps; not results):** ~83% of tokens get a delight gate between 0.45 and 0.55 (mean
+surprisal ≈ 0.23), the "dead gate" others reported. Greedy exam answers change a lot even after 3 steps (146/300
+changed text), so single evaluations are noisy and we rely on 3 seeds.
+
+**Claude decided (delegated):** Amendment 4 (training answers may be up to 512 tokens, fp32, confirmed details).
+Compute estimate: ~45 GPU-hours on the Mac for everything, so runs go back to back; the pre-registered cut order
+applies if needed.
+
+**Launched:** Phase 1 LR pilot: GRPO, seed 1, 60 steps, LR 1e-5 / 3e-5 / 1e-4, dev set. Two runs at a time if
+memory allows.
