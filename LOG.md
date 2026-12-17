@@ -262,3 +262,11 @@ memory allows.
   auto_phase3, keep_awake. Mac on AC, battery 10% and charging.
 - Added `scripts/watch_next.sh` (background watcher: refreshes the STATUS heartbeat every 20 min, exits on seed 3
   step 150, a failed lane, or auto_phase3 activity). Claude decided (delegated).
+
+- 2026-12-17 11:04: charger swapped to Apple 96 W USB-C (macOS reads 94 W); battery 12% and charging. Low-battery sleep risk removed.
+
+## 2026-12-17 13:39 PST — check-in
+- Phase 1 seed 3: exam 46.7 / 43.0 / 49.7% at steps 0/50/100 (base 46.7%); training at step 126/150.
+- E-pilot random E4 finished (11:22): dev 0.0% at round 10 (format compliance 1%), i.e. fully collapsed. E rule will not pick it.
+- Lane G (seeds 1, 2 → step 300) started 11:22; seed 1 exam at step 200 = 44.0% (132/300).
+- Battery 100% on the 96 W charger. Steps now ~2 min (were ~3 min).

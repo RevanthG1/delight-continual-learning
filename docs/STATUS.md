@@ -1,6 +1,6 @@
 # STATUS (live): the single source of truth when resuming. Read all of it.
 
-Last heartbeat: 2026-12-17 11:02 PST — active chat (watcher running; next: step 1).
+Last heartbeat: 2026-12-17 13:23 PST — active chat (watcher running; next: step 1).
 (The active chat runs `scripts/watch_next.sh` in the background: it refreshes the line above every 20 min and exits on
 seed 3 step 150, a failed lane/Traceback, or new auto_phase3 activity. A new chat after a handoff: restart it.)
 State at handoff: seed 3 step 53/150 (exam 43.0% at step 50); random_E4 round 8/10 (collapsed, reward 0.000);
@@ -56,9 +56,9 @@ all launchers alive; battery 8% on a 20 W charger.
 8. Seeds 4–5 for Phase 3 if compute allows (Amendments 2/7).
 
 ## Gotchas learned the hard way
-- Lid closed on battery → clamshell sleep paused everything ~2 h (caffeinate can't stop it). Mac is on a **20 W
-  charger** and the battery sits at ~7% under load: a low-battery sleep is possible. Ask Revanth for the 70 W+ charger
-  and to keep the lid open. Diagnose stalls with `pmset -g log | grep -iE "Sleep |Wake "`.
+- Lid closed on battery → clamshell sleep paused everything ~2 h (caffeinate can't stop it). Mac WAS on a **20 W
+  charger** and the battery sits at ~7% under load: a low-battery sleep is possible. Fixed 2026-12-17 11:10: now on Apple's 96 W
+  adapter (reads 94 W). Still keep the lid open. Diagnose stalls with `pmset -g log | grep -iE "Sleep |Wake "`.
 - File keys: eval rows use `output` and `strict_correct`; metrics use `mean_reward` (not `reward`).
 - This project lives in a folder the app made for the original chat; **deleting that chat deletes the folder**
   (code is on GitHub, but `runs/` is not). Don't suggest deleting it.
