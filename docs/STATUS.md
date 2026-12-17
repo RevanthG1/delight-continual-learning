@@ -1,12 +1,16 @@
 # STATUS (live): read this first when resuming
 
-Last heartbeat: 2026-12-16 19:40 PST (main session, Claude)
+Last heartbeat: 2026-12-16 19:50 PST (main session, Claude)
 
 ## Where things are
-- Phase 0: DONE on Colab (46.7% strict, CI 41.1–52.3). Mac re-run pending (rl agent does it).
+- Phase 0: DONE on Colab and Mac (both 140/300 = 46.7%).
+- Phase 1 LR pilot RUNNING (started 19:40): `runs/phase1_lr/lr{1e-5,3e-5,1e-4}`, two lanes via
+  `scripts/run_queue.sh` (logs `runs/lane_A.log`, `runs/lane_B.log`; PIDs `runs/lane_*.pid`). Lane A: 1e-5 then 3e-5.
+  Lane B: 1e-4. Each run ~45–60 min. Pick the LR by dev accuracy at step 60 (Amendment 4), log it, then queue Phase 1.
 - Design for Phases 1–4: `docs/PREREGISTRATION.md` (fixed; changes must be logged in LOG.md).
-- Code in progress (helper agents, started 18:45): `src/rl.py`, `scripts/train_grpo.py`, `tests/test_rl.py`;
-  `src/stats.py`, `scripts/make_figures.py`, `docs/harness_checklist.md`.
+- Code DONE + reviewed: `src/rl.py`, `scripts/train_grpo.py`, `src/stats.py`, `scripts/make_figures.py`,
+  `docs/harness_checklist.md`. 114 tests pass. NOT yet built: `scripts/stream.py` (Phase 3/4): build with an Opus
+  agent after 20:10 (complex, harness-bug-prone), following PREREGISTRATION Amendments 1 and 4 + harness_checklist.
 - Python env: `.venv/` (uv, Python 3.12). Always run `.venv/bin/python`.
 
 ## Done since last update
