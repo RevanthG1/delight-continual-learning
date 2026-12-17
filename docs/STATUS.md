@@ -1,6 +1,6 @@
 # STATUS (live): read this first when resuming
 
-Last heartbeat: 2026-12-16 23:00 PST (main session, Claude; chat handed off at ~360k tokens)
+Last heartbeat: 2026-12-16 23:10 PST (new main session, Claude, resumed from handoff)
 
 ## Done
 - **Phase 0:** base model 140/300 = 46.7% exam (Colab T4 = Mac; Mac eval deterministic). Dev base = 52.0%.
@@ -20,11 +20,16 @@ Last heartbeat: 2026-12-16 23:00 PST (main session, Claude; chat handed off at ~
   - Lane C (`runs/queue_C.txt`): Phase 1 GRPO seed 1, seed 3 (150 steps, exam evals 0/50/100/150) → E-pilot random E=2 → upper E=1.
   - Lane D (`runs/queue_D.txt`): Phase 1 GRPO seed 2 → E-pilot random E=1 → random E=4.
   - ~2.5 h per Phase 1 run, ~1–1.5 h per E-pilot run (2 lanes share the GPU). Never run 3 model jobs at once (swap).
+- `scripts/auto_phase3.sh` (log `runs/auto3.log`): once Phase 1 (3 seeds) and the 4 E-pilot runs have `DONE` and lanes
+  C/D have exited, runs `scripts/phase1_gate.py` (→ `results/phase1_gate.json`), picks E (Amendment 6), checks the budget
+  gate, writes `runs/phase3_pilot/DECISION.json`, and **only if both gates pass** starts Phase 3 on the exam (seeds 1–3 ×
+  delight/highest_grade/random/newest/upper) in lanes E and F (`runs/queue_{E,F}.txt`). If a gate fails it stops and logs why.
+- `scripts/keep_awake.sh`: `caffeinate -i` while any job runs (exits on its own).
 - Check: `pgrep -fl "run_queue|auto_phase1|train_grpo|stream.py"`; `tail runs/lane_*.log`; `cat runs/auto.log`.
 
 ## Next steps, in order
 1. LR chosen → log it in LOG.md (value + all three dev scores).
-2. E-pilot done → pick E (Amendment 6: best random-rule dev at round 10, ties → smaller); gate: upper E=1 > 52.0% dev,
+2. (Automated by auto_phase3.sh; verify its decision and log it.) E-pilot done → pick E (Amendment 6: best random-rule dev at round 10, ties → smaller); gate: upper E=1 > 52.0% dev,
    else budget → 51 (20%). Log it. Queue **Phase 3** on the exam, seeds 1–3 (2 lanes, ~10 h):
    `stream.py --rule {delight,random,highest_grade,newest,upper} --seed S --lr LR --epochs E --eval_set exam
    --eval_rounds 0,2,4,6,8,10 --out runs/phase3/<rule>/seed<S>`. Lower bound = base exam (no run needed).

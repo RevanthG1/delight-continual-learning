@@ -207,3 +207,14 @@ memory allows.
 ## 2026-12-16 23:00 — chat handoff (~360k tokens)
 - Main chat stopped at a clean point; nothing mid-edit. Background: the 3e-5 pilot (lane A) and `auto_phase1.sh`
   (which launches Phase 1 + the E-pilot). Handoff prompt: `docs/HANDOFF_PROMPT.md`; live state: `docs/STATUS.md`.
+
+## 2026-12-16 23:10 — new session resumed from handoff
+- Checked jobs: 3e-5 pilot alive (lane A, step 6/60, ~70 s/step → done ~00:20); `auto_phase1.sh` waiting.
+- Claude decided (delegated): added `scripts/keep_awake.sh` (runs `caffeinate -i` while any training job is alive,
+  exits on its own; changes no settings), because a Mac sleep stalled a step for 27 min. Background watcher armed for
+  the LR choice.
+- Claude (built + smoke-tested on fake runs): `scripts/phase1_gate.py` (step-0 = base harness check; gate = step 150 vs
+  base, Amendment 1 rule; seed SD and the Amendment 2 switch, which also re-judges the gate with the two-level CI) and
+  `scripts/auto_phase3.sh` (applies the pre-registered E rule and both gates, then starts Phase 3 only if both pass).
+  Claude decided (delegated): Phase 3 waits for the Phase 1 gate as well as the budget gate (more cautious than STATUS
+  required); run order seed 1 → 2 → 3, rules delight/highest_grade/random/newest/upper alternating across 2 lanes.
