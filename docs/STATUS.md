@@ -1,7 +1,6 @@
 # STATUS (live): read this first when resuming
 
 Last heartbeat: 2026-12-16 22:40 PST (main session, Claude)
-PREVIOUS heartbeat: 2026-12-16 21:30 PST (main session, Claude)
 
 ## Where things are
 - Phase 0: DONE on Colab and Mac (both 140/300 = 46.7%).
@@ -35,7 +34,7 @@ Opus (main session) reviews the docs and turns anything actionable into a logged
 `scripts/auto_phase1.sh` (nohup) waits for the 3e-5 pilot, writes `runs/phase1_lr/CHOSEN_LR.json`, then starts
 lanes C and D (`runs/queue_C.txt`, `runs/queue_D.txt`): Phase 1 GRPO seeds 1–3 (exam) + Phase 3 E-pilot (seed 0,
 dev). Log: `runs/auto.log`, `runs/lane_{C,D}.log`. When the E-pilot ends: pick E (Amendment 6), check its gate, then
-queue Phase 3 (7 rules? no: delight, random, highest_grade, newest, upper; lower = base eval) × seeds 1–3 on the exam.
+queue Phase 3 (rules delight, random, highest_grade, newest, upper; lower = base-model eval) × seeds 1–3 on the exam.
 
 ## Next steps, in order
 1. Review agent code, run all tests (`.venv/bin/python -m unittest`).
