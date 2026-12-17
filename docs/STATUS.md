@@ -1,6 +1,6 @@
 # STATUS (live): the single source of truth when resuming. Read all of it.
 
-Last heartbeat: 2026-12-17 13:43 PST — active chat (watcher running; next: step 1).
+Last heartbeat: 2026-12-17 13:47 PST — active chat (watcher running; see Next steps).
 (The active chat runs `scripts/watch_next.sh` in the background: it refreshes the line above every 20 min and exits on
 seed 3 step 150, a failed lane/Traceback, or new auto_phase3 activity. A new chat after a handoff: restart it.)
 State at handoff: seed 3 step 53/150 (exam 43.0% at step 50); random_E4 round 8/10 (collapsed, reward 0.000);
@@ -28,6 +28,10 @@ all launchers alive; battery 8% on a 20 W charger.
   0.50 → 0.00 by round 7, grad clipped every step) — overfitting; E rule won't pick it. E2 and upper E1 still queued.
 
 ## DEADLINE: Revanth submits the application ~17:00 PST 2026-12-18. Amendment 8 cut everything not needed.
+The application is ONE note ("What draws you to Trajectory, and what would you want to work on? Link projects that
+show your work.") + a link. So the deliverable = README.md as the landing page (draft in place, ⟨TBD⟩ = numbers to
+fill) + one Phase 3 chart at results/figures/phase3_curves.png. Revanth writes the note in their own words (Claude may
+give feedback). The repo is private: Revanth decides how to share it (make public after a privacy check, or other).
 Target: Phase 3 done by ~10:00 12/18; submission package (short write-up, figures, README) ready for Revanth by ~14:00.
 
 ## Running unattended (nohup; survives chats)
@@ -49,8 +53,7 @@ Target: Phase 3 done by ~10:00 12/18; submission package (short write-up, figure
    (this is now the Phase 1 result; Amendment 8), log in plain English, push.
 2. DECISION.json written → verify E choice + budget gate, log in plain English.
 3. While Phase 3 runs: Phase 1 figure (`scripts/make_figures.py --phase 1`); Phase 3 analysis script (paired
-   delight vs highest_grade / random at round 10, two-level 97.5% CI); 2-page write-up draft with placeholders;
-   README; teach Revanth the project in plain English (they must be able to explain it themselves).
+   delight vs highest_grade / random at round 10, two-level 97.5% CI); README landing page (drafted); teach Revanth the project in plain English (they must be able to explain it themselves).
 4. Phase 5 audit once `runs/phase3/delight/seed1/picks.jsonl` is complete (Claude first pass, Revanth decides).
 5. Phase 3 done → stats + figures → fill the write-up → Revanth reviews and submits (they do all submitting).
 6. Only if time remains: resume Phase 1 seed 1 to 300 (same command as before; it resumes from step 220).
