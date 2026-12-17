@@ -218,3 +218,6 @@ memory allows.
   `scripts/auto_phase3.sh` (applies the pre-registered E rule and both gates, then starts Phase 3 only if both pass).
   Claude decided (delegated): Phase 3 waits for the Phase 1 gate as well as the budget gate (more cautious than STATUS
   required); run order seed 1 → 2 → 3, rules delight/highest_grade/random/newest/upper alternating across 2 lanes.
+- 2026-12-17 01:55: the 3e-5 pilot paused ~1 h 50 min (step 34: 5886 s). Cause (from `pmset -g log`): lid closed on
+  battery at 00:02 (7% charge) → clamshell sleep; woke when plugged in at 01:50. `caffeinate -i` can't stop lid-close
+  or low-battery sleep. No harm to the run (it resumed); Phase 1 start slips to ~02:45.

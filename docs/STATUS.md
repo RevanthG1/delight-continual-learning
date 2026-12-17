@@ -1,6 +1,6 @@
 # STATUS (live): read this first when resuming
 
-Last heartbeat: 2026-12-16 23:10 PST (new main session, Claude, resumed from handoff)
+Last heartbeat: 2026-12-17 01:55 PST (main session, Claude; active, waiting on watcher)
 
 ## Done
 - **Phase 0:** base model 140/300 = 46.7% exam (Colab T4 = Mac; Mac eval deterministic). Dev base = 52.0%.
