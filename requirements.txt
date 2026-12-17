@@ -1,0 +1,17 @@
+# Exact library versions for this project (latest stable on PyPI as of 2026-12-16).
+# Pinning exact versions means every run uses the same code, so results are
+# comparable across days and Colab sessions.
+#
+# torch is NOT listed on purpose: Google Colab already ships a GPU build of
+# torch that matches its CUDA drivers, and reinstalling it can break the GPU setup.
+#
+# These versions need Python 3.11 or newer (Colab's default is newer than that).
+# Each notebook prints and saves the versions it actually used
+# (see results/phase0_env.json), in case Colab changes something underneath us.
+#
+# If you change a version here, also change it in the install cell of the notebooks.
+transformers==5.27.1
+peft==0.22.0
+datasets==5.2.0
+accelerate==1.16.0
+trl==1.20.0
