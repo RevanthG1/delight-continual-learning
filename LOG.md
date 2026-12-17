@@ -251,3 +251,8 @@ memory allows.
 - E-pilot random E4 is collapsing: training reward 0.50 (round 3) → 0.24 → 0.004 → 0.000 (round 7), gradient clipped every step. Training 4 passes over each small picked set overfits/breaks the model. This is exactly what the pilot is for; the pre-registered E rule will simply not pick E4 if its dev score is worse. Run left to finish as planned.
 - Phase 1 seed 3: exam 43.0% at step 50 (base 46.7%).
 - Power: Mac is on a 20 W adapter; battery at 6–7% and draining slightly under load. Risk of a low-battery sleep; asked Revanth for a stronger charger.
+
+## 2026-12-17 11:05 PST — handoff (Claude decided (delegated), at Revanth's request)
+- Stopped at a clean point for a new chat. All background jobs untouched and healthy (lanes C/D, auto_phase1_ext,
+  auto_phase3, keep_awake). This chat's watcher stopped so only one chat acts. STATUS.md heartbeat says HANDED OFF.
+- Next chat: paste the block in `docs/HANDOFF_PROMPT.md`; STATUS.md is the single source of truth.
