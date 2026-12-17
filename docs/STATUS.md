@@ -1,60 +1,76 @@
-# STATUS (live): read this first when resuming
+# STATUS (live): the single source of truth when resuming. Read all of it.
 
-Last heartbeat: 2026-12-17 08:30 PST (main session, Claude; Amendment 7, runs queued)
+Last heartbeat: 2026-12-17 11:15 PST (main session, Claude; seed 3 at step ~55, E-pilot random_E4 round ~8)
+
+## The project in 5 lines
+- Question: with a stream of one-try attempts and budget to train on only 10%, does picking by **delight**
+  (advantage × surprisal; Osband 2603.14608) beat simpler picks (random, highest_grade, newest), even when stale?
+- Setup: Qwen2.5-0.5B-Instruct + LoRA r16/α32, GRPO (8q × 8 samples, no KL, fp32, MPS), GSM8K. Mac M5 Pro only.
+- Eval: dev 200q (base 52.0%) for all choices; exam 300q (base 46.7% = 140/300) for reporting only.
+- Audience: Trajectory (trajectory.ai). Revanth (UCLA freshman, non-coder, they/them) owns all outward actions.
+- Design: `docs/PREREGISTRATION.md` + Amendments 1–7. Read Amendments 6–7 now; other sections only when acting on them.
 
 ## Done
-- **Phase 0:** base model 140/300 = 46.7% exam (Colab T4 = Mac; Mac eval deterministic). Dev base = 52.0%.
-  Grader 20/20 hand-check agreement (Claude's first pass in `results/phase0_handcheck_review.csv`; Revanth's
-  `human_verdict` column still empty).
-- **Design:** `docs/PREREGISTRATION.md` + Amendments 1–6 (all made before any Phase 1–4 result).
-- **Code (reviewed; 142 tests pass via `.venv/bin/python -m unittest`):** `src/{grader,common,rl,stats}.py`;
-  `scripts/{train_grpo,stream,make_figures,eval_base_mac,simulate_stats_rule}.py`, `scripts/{run_queue,auto_phase1}.sh`.
-- **Research:** `docs/prior_work.md`, `docs/harness_checklist.md`, `docs/research/*.md` (4 notes, digested into Amendment 5).
-- **LR pilot** (GRPO, seed 1, 60 steps, dev): 1e-5 → 50.0%, 3e-5 → 54.5%, 1e-4 → 51.0% at step 60 → **LR = 3e-5** (logged).
+- Phase 0: base exam 46.7% (Colab T4 = Mac, deterministic). Grader 20/20 hand-check (Revanth's `human_verdict` in
+  `results/phase0_handcheck_review.csv` still empty: remind them occasionally).
+- Code reviewed, 142 tests pass (`.venv/bin/python -m unittest`). `src/{grader,common,rl,stats}.py`,
+  `scripts/{train_grpo,stream,make_figures,phase1_gate,eval_base_mac,simulate_stats_rule}.py`, `scripts/*.sh`.
+- LR pilot (dev, step 60): 1e-5 → 50.0%, 3e-5 → 54.5%, 1e-4 → 51.0% → **LR = 3e-5**.
+- Phase 1 seeds 1–2 (150 steps, exam): seed 1 45.3%, seed 2 52.3% (curves 47.3/47.7/45.3 and 47.3/50.7/52.3 at 50/100/150).
+  Training reward ↑ (~51% → 56–63%), surprisal ↓, exam not clearly ↑ ("sharpening"). Seed SD ≈ 5 pts →
+  two-level CI likely primary (Amendment 2). Gate can't pass at 150 → **Amendment 7**: continue every seed to 300 from
+  its step-150 checkpoint; that is the last look (fail at 300 → report Phase 1 as a null).
+- E-pilot so far (seed 0, dev, round 10): random E1 = 53.0% (base 52.0). random E4 is collapsing (train reward
+  0.50 → 0.00 by round 7, grad clipped every step) — overfitting; E rule won't pick it. E2 and upper E1 still queued.
 
-## Running unattended (nohup; survives chat sessions)
-- Lanes C/D: Phase 1 seeds 1–3 + E-pilot, started 2026-12-17 02:24 (~2.5 h per Phase 1 run).
-- `scripts/auto_phase1.sh` (log `runs/auto.log`): once all 3 pilot runs have `DONE`, writes
-  `runs/phase1_lr/CHOSEN_LR.json` (best dev at step 60, ties → smaller LR) and starts:
-  - Lane C (`runs/queue_C.txt`): Phase 1 GRPO seed 1, seed 3 (150 steps, exam evals 0/50/100/150) → E-pilot random E=2 → upper E=1.
-  - Lane D (`runs/queue_D.txt`): Phase 1 GRPO seed 2 → E-pilot random E=1 → random E=4.
-  - ~2.5 h per Phase 1 run, ~1–1.5 h per E-pilot run (2 lanes share the GPU). Never run 3 model jobs at once (swap).
-- `scripts/auto_phase3.sh` (log `runs/auto3.log`): once Phase 1 (3 seeds) and the 4 E-pilot runs have `DONE` and lanes
-  C/D have exited, runs `scripts/phase1_gate.py` (→ `results/phase1_gate.json`), picks E (Amendment 6), checks the budget
-  gate, writes `runs/phase3_pilot/DECISION.json`, and **only if both gates pass** starts Phase 3 on the exam (seeds 1–3 ×
-  delight/highest_grade/random/newest/upper) in lanes E and F (`runs/queue_{E,F}.txt`). If a gate fails it stops and logs why.
-- `scripts/keep_awake.sh`: `caffeinate -i` while any job runs (exits on its own).
-- Check: `pgrep -fl "run_queue|auto_phase1|train_grpo|stream.py"`; `tail runs/lane_*.log`; `cat runs/auto.log`.
+## Running unattended (nohup; survives chats). Everything below is automatic — just verify and log.
+| What | Where | Next |
+|---|---|---|
+| Lane C (`runs/queue_C.txt`, log `runs/lane_C.log`) | Phase 1 seed 3 (started 08:14, ~6 h) | → E-pilot random E2 → upper E1 |
+| Lane D (`runs/queue_D.txt`, log `runs/lane_D.log`) | E-pilot random E4 | then LANE DONE |
+| `scripts/auto_phase1_ext.sh` (log `runs/auto_ext.log`) | waits | after D: lane G = seeds 1,2 to step 300; after C: lane H = seed 3 to 300 |
+| `scripts/auto_phase3.sh` (log `runs/auto3.log`) | waits for all step-300 evals + 4 E-pilot DONEs + lanes C/D/G/H gone | runs `phase1_gate.py --step 300` → `results/phase1_gate.json`; picks E; writes `runs/phase3_pilot/DECISION.json`; iff upper E1 > 52.0% dev starts Phase 3 (exam, seeds 1–3 × delight/highest_grade/random/newest/upper) in lanes E/F |
+| `scripts/keep_awake.sh` | caffeinate while jobs run | exits by itself |
 
-## Phase 1 so far (150 steps, exam; base 46.7%)
-- seed 1: 45.3%, seed 2: 52.3%, seed 3 running (~14:15). Gate can't pass at 150 (seed 1 < base) → **Amendment 7**:
-  each seed continues to step 300 (`scripts/auto_phase1_ext.sh`, lanes G/H after D/C; log `runs/auto_ext.log`).
-- `auto_phase3.sh` now waits for step-300 evals + E-pilot; Phase 3 launches iff the budget gate passes (Phase 1 gate
-  recorded only, Amendment 7.3). Runs take ~2× the old estimates.
+- Check: `pgrep -fl "run_queue|auto_phase|train_grpo|stream.py"`; `tail -3 runs/lane_*.log`; `tail runs/auto*.log`;
+  `ls runs/phase1/grpo/seed*/eval_step*_summary.json runs/phase3_pilot/*/DONE`.
+- Timing: everything takes ~2× early estimates (Phase 1 run ≈ 6 h; E-pilot run ≈ 1–1.5 h; 2 lanes share the GPU).
+  Rough ETA: seed 3 @150 ≈ 14:30 12/17; step-300 extensions ≈ evening 12/17–morning 12/18; Phase 3 ≈ 20+ h after.
+- If a lane dies: `train_grpo.py`/`stream.py` resume from `ckpt/state.pt` when rerun with the same args (config check).
 
 ## Next steps, in order
-1. ~~LR chosen → log it~~ (done 02:25: 3e-5).
-2. (Automated by auto_phase3.sh; verify its decision and log it.) E-pilot done → pick E (Amendment 6: best random-rule dev at round 10, ties → smaller); gate: upper E=1 > 52.0% dev,
-   else budget → 51 (20%). Log it. Queue **Phase 3** on the exam, seeds 1–3 (2 lanes, ~10 h):
-   `stream.py --rule {delight,random,highest_grade,newest,upper} --seed S --lr LR --epochs E --eval_set exam
-   --eval_rounds 0,2,4,6,8,10 --out runs/phase3/<rule>/seed<S>`. Lower bound = base exam (no run needed).
-3. Phase 1 done → gate (paired CI vs base, `src/stats.py`), seed SD (Amendment 2 switch at 1.5 points), figures
-   (`scripts/make_figures.py`), plain-English result in LOG.md. If the gate fails: 300 steps, chosen on dev (Amendment 5).
+1. Seed 3 reaches step 150 → `.venv/bin/python scripts/phase1_gate.py --step 150 --out results/phase1_gate_step150.json`
+   (descriptive only; Amendment 7), log 3-seed result + seed SD in plain English, push.
+2. auto_phase3 fires → verify `DECISION.json` + `results/phase1_gate.json`, log the E choice, budget gate and step-300
+   gate in plain English. If the budget gate failed: budget → 51 (Amendment 6), queue Phase 3 yourself.
+3. Figures: `scripts/make_figures.py --phase 1 ...` (Phase 1), later `--phase 3`.
 4. Phase 4: delight with `--surprisal_source recomputed` (+ `--is_weight tis` secondary), seeds 1–3.
-5. Phase 2: `train_grpo.py --loss delight_tok|delight_seq`, seeds 1–3, chosen LR, 150 steps.
-6. Extensions if compute allows: 4b `--reward_noise 0.1` (delight, highest_grade, random); 4c `--baseline knn`
-   (delight, top_u, top_abs_u, random); random-reward GRPO control (needs a small flag in train_grpo.py).
-7. Phase 5: false-delight audit of the top-20 delight picks (Phase 3 seed 1 `picks.jsonl`; Claude first pass,
-   Revanth decides), slices + ship verdict, README, write-up (honest limits + who-did-what), one repro notebook.
+5. Phase 2: `train_grpo.py --loss delight_tok|delight_seq`, seeds 1–3, LR 3e-5.
+6. Extensions if compute allows: `--reward_noise 0.1`; `--baseline knn` (+ top_u/top_abs_u); random-reward control (needs a flag).
+7. Phase 5: false-delight audit of top-20 delight picks (Phase 3 seed 1 `picks.jsonl`; Claude first pass, Revanth
+   decides), slices + ship verdict, README, write-up (honest limits + who-did-what), one repro notebook.
+8. Seeds 4–5 for Phase 3 if compute allows (Amendments 2/7).
 
-## Known caveats to report (not bugs)
-- Pool keeps all untrained attempts → correct-preferring rules train on older attempts than "newest" (ages logged).
-- "upper" takes 10× more optimizer steps, not just 10× more data.
+## Gotchas learned the hard way
+- Lid closed on battery → clamshell sleep paused everything ~2 h (caffeinate can't stop it). Mac is on a **20 W
+  charger** and the battery sits at ~7% under load: a low-battery sleep is possible. Ask Revanth for the 70 W+ charger
+  and to keep the lid open. Diagnose stalls with `pmset -g log | grep -iE "Sleep |Wake "`.
+- File keys: eval rows use `output` and `strict_correct`; metrics use `mean_reward` (not `reward`).
+- This project lives in a folder the app made for the original chat; **deleting that chat deletes the folder**
+  (code is on GitHub, but `runs/` is not). Don't suggest deleting it.
+- Mobile push notifications need Remote Control (only Revanth can turn it on); desktop notifications work.
 
-## Rules
-- If "Last heartbeat" is < 30 min old, another session is active: only check progress.
-- Never: spend money, make the repo public, post/apply/submit, train or tune on the exam, tune delight more than baselines.
-- Design change → new Amendment in PREREGISTRATION.md stating what results had been seen.
-- Commit + push after each milestone (private repo github.com/RevanthG1/delight-continual-learning).
-- Opus plans + builds correctness-critical code; Sonnet routine coding/research; Haiku monitoring.
-- Hand off again near ~380k tokens (`docs/HANDOFF_PROMPT.md` pattern).
+## Rules (hard)
+- Revanth delegated routine decisions ("I allow everything") → mark them "Claude decided (delegated)" in LOG.md.
+- Never: spend money; make the repo public; post/apply/submit for Revanth; touch their private poker-bot code; share
+  their email; train or tune on the exam; tune delight more than baselines; run 3 model jobs at once; kill runs
+  another session started.
+- Design change → new Amendment in PREREGISTRATION.md stating which results had been seen.
+- Commit + push at milestones (private repo github.com/RevanthG1/delight-continual-learning); end commits with
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Update the heartbeat line above each check-in.
+- If the heartbeat is < 30 min old another session is active: only check progress. A scheduled task
+  ("delight-project-resume", 02:10/08:10/14:10/20:10) may also resume work.
+- Wait with background watchers (Bash `run_in_background` until-loops), never polling. Use waits for review/drafts.
+- Opus plans + builds correctness-critical code; Sonnet/Haiku subagents for routine work/monitoring (save credits).
+- Talk to Revanth: short, plain English (what happened, what it means, what's next); report nulls honestly; never overclaim.
+- Near ~380k tokens: stop cleanly, refresh this file + LOG.md, push, and point Revanth to `docs/HANDOFF_PROMPT.md`.

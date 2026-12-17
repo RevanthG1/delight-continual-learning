@@ -245,3 +245,9 @@ memory allows.
   (`scripts/auto_phase1_ext.sh`: lane G = seeds 1, 2 after lane D; lane H = seed 3 after lane C; config match
   verified). 300 is the last extension. Phase 3 now depends only on the E-pilot budget gate; the Phase 1 gate is
   recorded and reported. `scripts/auto_phase3.sh` restarted with these rules.
+
+## 2026-12-17 11:00 PST — check-in (E-pilot partial, seed 3 step 50)
+- E-pilot random E1 (seed 0, dev): round 10 = 53.0% (106/200) vs base 52.0% — no real change (within noise).
+- E-pilot random E4 is collapsing: training reward 0.50 (round 3) → 0.24 → 0.004 → 0.000 (round 7), gradient clipped every step. Training 4 passes over each small picked set overfits/breaks the model. This is exactly what the pilot is for; the pre-registered E rule will simply not pick E4 if its dev score is worse. Run left to finish as planned.
+- Phase 1 seed 3: exam 43.0% at step 50 (base 46.7%).
+- Power: Mac is on a 20 W adapter; battery at 6–7% and draining slightly under load. Risk of a low-battery sleep; asked Revanth for a stronger charger.
