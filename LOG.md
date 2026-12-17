@@ -166,3 +166,8 @@ applies if needed.
 
 **Launched:** Phase 1 LR pilot: GRPO, seed 1, 60 steps, LR 1e-5 / 3e-5 / 1e-4, dev set. Two runs at a time if
 memory allows.
+
+## 2026-12-16 ~20:15 — after the usage reset
+- Launched (Claude): an Opus agent building `scripts/stream.py` (Phases 3/4) with tests for every harness-checklist
+  item; four Sonnet research agents writing `docs/research/{small_model_rl_recipes,selection_baselines,
+  trajectory_context,delight_formulas}.md`. LR pilot at step ~15/60 in both lanes.

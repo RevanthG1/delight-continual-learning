@@ -1,6 +1,6 @@
 # STATUS (live): read this first when resuming
 
-Last heartbeat: 2026-12-16 19:50 PST (main session, Claude)
+Last heartbeat: 2026-12-16 20:13 PST (main session, Claude)
 
 ## Where things are
 - Phase 0: DONE on Colab and Mac (both 140/300 = 46.7%).
