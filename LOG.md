@@ -175,3 +175,5 @@ memory allows.
 - Research note 1 in (small-model RL recipes): expect a modest Phase 1 gain (~+2 to +6 points). Added an optional random-reward control (Amendment 5).
 - Research notes 2–3 in: no published multi-rollout selection method fits a one-try stream; |advantage| picking added to Phase 4c only. Trajectory's GS1 = similarity-weighted baseline over other rollouts; ours is a simplified version and will be called that. Funding figures conflict across sources, so the write-up won't quote any.
 - Research note 4 in (delight formulas): our gate matches the papers; delight selection now requires χ > 0 (paper's λ=0 variant). All four research notes are in docs/research/.
+- 20:44 (scheduled check, Claude; another session active, so no jobs touched): LR pilot both lanes alive, at step 21/60, but step 21 took ~32 min instead of ~1 min.
+  The Mac is swapping hard (14.5 of 15 GB swap used), likely two training lanes plus the five agents. Suggest running one lane at a time if steps stay slow.
