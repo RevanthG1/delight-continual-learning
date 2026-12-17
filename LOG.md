@@ -171,3 +171,4 @@ memory allows.
 - Launched (Claude): an Opus agent building `scripts/stream.py` (Phases 3/4) with tests for every harness-checklist
   item; four Sonnet research agents writing `docs/research/{small_model_rl_recipes,selection_baselines,
   trajectory_context,delight_formulas}.md`. LR pilot at step ~15/60 in both lanes.
+- 20:27: a usage limit paused all five agents for a few minutes; resumed them where they stopped. GPU runs were unaffected (LR pilot at step 21/60 in both lanes).
