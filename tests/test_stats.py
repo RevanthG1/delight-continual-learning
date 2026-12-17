@@ -16,11 +16,14 @@ if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
 from stats import (  # noqa: E402
+    clear_difference,
+    describe_difference,
     difficulty_slice,
     load_runs,
     mean_ci_over_seeds,
     paired_arrays,
     paired_bootstrap_diff,
+    question_bootstrap_diff,
     ship_verdict,
     solution_steps,
 )
@@ -104,6 +107,101 @@ class TestPairedBootstrap(unittest.TestCase):
         self.assertGreaterEqual(coverage, 0.85)
 
 
+def seeds_disagree_example():
+    """Two seeds strongly positive, one seed slightly negative (300 questions)."""
+    a = np.zeros((3, 300))
+    b = np.zeros((3, 300))
+    b[0, :60] = 1      # seed 1: +20 points
+    b[1, :60] = 1      # seed 2: +20 points
+    a[2, :3] = 1       # seed 3: -1 point
+    return a, b
+
+
+class TestQuestionBootstrap(unittest.TestCase):
+    """The PRIMARY method since Amendment 1."""
+
+    def test_all_wrong_vs_all_right(self):
+        r = question_bootstrap_diff(np.zeros((3, 300)), np.ones((3, 300)), n_boot=200)
+        self.assertEqual((r["diff"], r["ci_low"], r["ci_high"]), (1.0, 1.0, 1.0))
+        self.assertTrue(r["all_seeds_same_sign"])
+
+    def test_known_difference_recovered(self):
+        rng = np.random.default_rng(1)
+        a = (rng.random((3, 300)) < 0.4).astype(float)
+        b = a.copy()
+        wrong = np.where(a[0] == 0)[0][:30]
+        a[:, wrong] = 0
+        b[:, wrong] = 1
+        r = question_bootstrap_diff(a, b, n_boot=2000)
+        self.assertAlmostEqual(r["diff"], 0.10)
+        self.assertTrue(0 < r["ci_low"] < 0.10 < r["ci_high"])
+
+    def test_wider_ci_at_975(self):
+        rng = np.random.default_rng(0)
+        a, b = simulate(3, 300, 0.05, rng)
+        r95 = question_bootstrap_diff(a, b, n_boot=3000, ci=0.95)
+        r975 = question_bootstrap_diff(a, b, n_boot=3000, ci=0.975)
+        self.assertLess(r975["ci_low"], r95["ci_low"])
+        self.assertGreater(r975["ci_high"], r95["ci_high"])
+        self.assertEqual(r975["ci_level"], 0.975)
+
+    def test_narrower_than_two_level(self):
+        rng = np.random.default_rng(5)
+        a, b = simulate(3, 300, 0.05, rng)
+        q = question_bootstrap_diff(a, b, n_boot=2000)
+        t = paired_bootstrap_diff(a, b, n_boot=2000)
+        self.assertLess(q["ci_high"] - q["ci_low"], t["ci_high"] - t["ci_low"])
+
+    def test_same_sign_flag(self):
+        a, b = seeds_disagree_example()
+        r = question_bootstrap_diff(a, b, n_boot=500)
+        np.testing.assert_allclose(r["per_seed"], [0.2, 0.2, -0.01])
+        self.assertFalse(r["all_seeds_same_sign"])
+        # a seed with exactly 0 difference also breaks "same sign"
+        b2 = np.zeros((3, 10))
+        b2[:2, 0] = 1
+        self.assertFalse(question_bootstrap_diff(np.zeros((3, 10)), b2, n_boot=100)["all_seeds_same_sign"])
+
+    def test_coverage_without_seed_effects(self):
+        """With no seed-level effect, the 95% CI should contain the truth about 95% of the time."""
+        rng = np.random.default_rng(321)
+        truth, hits, n_sims = 0.05, 0, 200
+        for k in range(n_sims):
+            a, b = simulate(3, 300, truth, rng)
+            r = question_bootstrap_diff(a, b, n_boot=500, seed=k)
+            hits += r["ci_low"] <= truth <= r["ci_high"]
+        coverage = hits / n_sims
+        print(f"\n  question-bootstrap coverage in {n_sims} simulations: {coverage:.0%}")
+        self.assertGreaterEqual(coverage, 0.88)
+
+
+class TestClearDifference(unittest.TestCase):
+    def test_better(self):
+        a = np.zeros((3, 300))
+        b = np.zeros((3, 300))
+        b[:, :60] = 1
+        r = clear_difference(a, b, n_boot=500)
+        self.assertEqual(r["direction"], "better")
+        self.assertIn("secondary", r)
+        self.assertIn("is better than", describe_difference(r, "A", "B"))
+
+    def test_worse(self):
+        a = np.zeros((3, 300))
+        a[:, :60] = 1
+        self.assertEqual(clear_difference(a, np.zeros((3, 300)), n_boot=500)["direction"], "worse")
+
+    def test_ci_excludes_zero_but_seeds_disagree(self):
+        a, b = seeds_disagree_example()
+        r = clear_difference(a, b, n_boot=500)
+        self.assertGreater(r["primary"]["ci_low"], 0)       # the CI alone would say "better"
+        self.assertEqual(r["direction"], "none")            # but the seeds disagree
+        self.assertIn("disagree", r["reason"])
+
+    def test_no_difference(self):
+        a = np.zeros((3, 50))
+        self.assertEqual(clear_difference(a, a.copy(), n_boot=100)["direction"], "none")
+
+
 class TestMeanCI(unittest.TestCase):
     def test_three_seeds(self):
         mean, low, high = mean_ci_over_seeds([0.50, 0.52, 0.54])
@@ -166,6 +264,14 @@ class TestShipVerdict(unittest.TestCase):
         self.assertEqual(v["worse_slices"], ["hard"])
         self.assertFalse(v["ships"])
         self.assertIn("clearly worse", v["verdict"])
+
+    def test_no_ship_when_seeds_disagree(self):
+        a, b = seeds_disagree_example()
+        slices = ["easy"] * 100 + ["medium"] * 100 + ["hard"] * 100
+        v = ship_verdict(a, b, slices, n_boot=500, ci=0.975)
+        self.assertFalse(v["ships"])
+        self.assertEqual(v["ci_level"], 0.975)
+        self.assertIn("disagree", v["verdict"])
 
 
 class TestLoader(unittest.TestCase):

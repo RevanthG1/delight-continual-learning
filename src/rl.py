@@ -364,23 +364,70 @@ def _build_batch(tok, prompt_texts: list, completion_ids: list, device):
             comp.to(device), comp_mask.to(device))
 
 
+def _causal_lm(model):
+    """The underlying Qwen2ForCausalLM (with the LoRA layers inside it), whether or not it is PEFT-wrapped."""
+    return model.get_base_model() if hasattr(model, "get_base_model") else model
+
+
+def _token_logprob_chunk(lm_head, hidden: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    """log pi(target) for a chunk of positions: logit[target] - log(sum over vocab of exp(logit))."""
+    logits = lm_head(hidden).float()
+    return logits.gather(-1, targets.unsqueeze(-1)).squeeze(-1) - torch.logsumexp(logits, dim=-1)
+
+
+# Positions scored per chunk when turning hidden states into log-probs. One chunk's logits
+# take chunk x 151,936 x 4 bytes (about 0.6 GB for 1024).
+LOGIT_CHUNK = 1024
+
+
 def _forward_logprobs(model, tok, prompt_texts: list, completion_ids: list):
     """One forward pass. Returns (logp [B, C], mask [B, C]); logp[i, t] = log pi of answer token t.
 
-    Only the logits at answer positions are computed (logits_to_keep), which saves a lot of
-    memory: the full vocabulary is 151,936 tokens wide.
+    Memory matters here because the vocabulary is 151,936 tokens wide: the full table of
+    scores for 8 answers x 400 tokens would be ~2 GB in fp32, plus copies for training. So:
+      1. run the transformer to get its final hidden state (896 numbers per position),
+      2. keep only positions that predict a real answer token (no padding, no prompt),
+      3. turn those into log-probs in chunks of LOGIT_CHUNK positions. When training, each
+         chunk is "checkpointed": its scores are thrown away after the forward pass and
+         recomputed during the backward pass, so only one chunk is ever in memory.
+    The result is mathematically identical to log_softmax(model(...).logits).
     """
     device = _model_device(model)
     input_ids, attention_mask, position_ids, comp, comp_mask = _build_batch(tok, prompt_texts, completion_ids, device)
-    longest = comp.shape[1]
-    out = model(input_ids=input_ids, attention_mask=attention_mask, position_ids=position_ids,
-                logits_to_keep=longest + 1, use_cache=False)
-    # The logit at position p predicts the token at position p+1. The kept logits cover the
-    # last prompt token .. the last answer token; drop the final one (it predicts beyond the answer).
-    logits = out.logits[:, :-1, :].float()
-    logp = torch.log_softmax(logits, dim=-1).gather(-1, comp.unsqueeze(-1)).squeeze(-1)
-    logp = logp.masked_fill(comp_mask == 0, 0.0)  # padding positions are zeroed and never used
+    batch, longest = comp.shape
+    lm = _causal_lm(model)
+    hidden = lm.model(input_ids=input_ids, attention_mask=attention_mask, position_ids=position_ids,
+                      use_cache=False).last_hidden_state
+    # The hidden state at position p predicts the token at position p+1. The answer occupies the
+    # last `longest` positions, so the predicting positions are the `longest` positions before
+    # the very last one (from the last prompt token to the second-to-last answer position).
+    hidden = hidden[:, -(longest + 1):-1, :]
+    real = comp_mask.bool()
+    h_real, t_real = hidden[real], comp[real]
+
+    pieces = []
+    for s in range(0, h_real.shape[0], LOGIT_CHUNK):
+        hc, tc = h_real[s:s + LOGIT_CHUNK], t_real[s:s + LOGIT_CHUNK]
+        if torch.is_grad_enabled() and hc.requires_grad:
+            pieces.append(torch.utils.checkpoint.checkpoint(_token_logprob_chunk, lm.lm_head, hc, tc,
+                                                            use_reentrant=False))
+        else:
+            pieces.append(_token_logprob_chunk(lm.lm_head, hc, tc))
+    lp_real = torch.cat(pieces)
+    logp = torch.zeros((batch, longest), dtype=lp_real.dtype, device=device)
+    logp = logp.masked_scatter(real, lp_real)  # padding positions stay 0 and are never used
     return logp, comp_mask
+
+
+def set_gradient_checkpointing(model, enabled: bool) -> None:
+    """Trade compute for memory during training: keep only each layer's input during the forward
+    pass and recompute the rest during the backward pass (~30% slower, far less memory).
+    Only active in training mode, so sampling and evaluation are unaffected."""
+    lm = _causal_lm(model)
+    if enabled:
+        lm.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    else:
+        lm.gradient_checkpointing_disable()
 
 
 def unpad(logp_2d: torch.Tensor, lengths: list) -> list:

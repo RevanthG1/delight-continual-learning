@@ -122,3 +122,6 @@ the Mac are byte-identical to Colab's.
   any result**: the primary CI is now a bootstrap over questions of seed-averaged differences, plus the requirement
   that all 3 seeds agree in sign; 97.5% CIs for the two Phase 3 primaries; a pilot (seed 0, dev set, no delight)
   to choose how many passes over the picked attempts per round. Full text: Amendment 1 in `docs/PREREGISTRATION.md`.
+- Amendment 2 (before results): the new CI rule is reliable only if seed-to-seed spread is small, so we'll measure
+  that spread in Phase 1 and switch to the more cautious CI if it's above 1.5 points. Honest power note: with 3 seeds we
+  can reliably see effects of about 5+ points, not 2–3. Simulation in `results/stats_simulation_2026-12-16.txt`.

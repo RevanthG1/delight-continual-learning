@@ -139,3 +139,20 @@ started, so no result could have influenced these changes.
    order and the round-0 attempts; the picking rule has its own random generator; stored sampling log-probs are kept
    separate from recomputed ones; the step-0 exam equals the base model; greedy-eval noise is measured on the Mac
    (exam re-run at batch 32, plus once at batch 8).
+
+## Amendment 2 (2026-12-16 ~19:30 PST, BEFORE any training result exists)
+
+Simulation of Amendment 1 (`results/stats_simulation_2026-12-16.txt`): the question bootstrap is well calibrated
+when seed-to-seed spread is small (≤ ~1.5 accuracy points), but under-covers when it's larger. Power with 3 seeds is
+low: a +3 point effect is usually missed; +5 points is found about half the time.
+
+Decision (Claude, delegated):
+1. **Measure the seed spread first.** After Phase 1, compute the SD of exam accuracy across the 3 GRPO seeds at step 150.
+2. **If that SD ≤ 1.5 points:** keep Amendment 1 as the primary rule.
+   **If it's > 1.5 points:** for every reported comparison, the primary CI becomes the **two-level bootstrap**
+   (seeds × questions, which over-covers rather than under-covers), and Phase 3 adds seeds 4 and 5 for every rule if
+   compute allows.
+3. **The write-up will state the detectable effect size honestly** ("with this many seeds we could reliably detect
+   differences of about X points; smaller effects can't be ruled out"), so a "no clear difference" is never presented as
+   "no difference."
+4. Slices block shipping only if they're clearly worse by the same amended rule (CI below 0 AND all seeds negative).

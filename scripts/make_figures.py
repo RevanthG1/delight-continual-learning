@@ -35,12 +35,12 @@ sys.path.insert(0, os.path.join(PROJECT, "src"))
 
 from stats import (  # noqa: E402
     SLICE_ORDER,
+    clear_difference,
     describe_difference,
     exam_slices,
     load_runs,
     mean_ci_over_seeds,
     paired_arrays,
-    paired_bootstrap_diff,
     ship_verdict,
 )
 
@@ -156,6 +156,30 @@ def pts(x):
     return f"{100 * x:+.1f}"
 
 
+DIFF_HEADER = ("| Difference | Primary CI | Two-level CI (secondary) | Per seed | Seeds agree? | Verdict |")
+DIFF_RULE = "|---:|---|---|---|---|---|"
+
+
+def diff_cells(result):
+    """Table cells for one clear_difference result (see stats.clear_difference)."""
+    p, s = result["primary"], result["secondary"]
+    agree = {True: "yes", False: "no", None: "n/a"}[p["all_seeds_same_sign"]]
+    verdict = {"better": "**better**", "worse": "**worse**", "none": "no clear difference"}[result["direction"]]
+    return (f"{pts(p['diff'])} | {pts(p['ci_low'])} to {pts(p['ci_high'])} | "
+            f"{pts(s['ci_low'])} to {pts(s['ci_high'])} | {', '.join(pts(v) for v in p['per_seed'])} | "
+            f"{agree} | {verdict} |")
+
+
+def rule_explanation(ci, n_boot):
+    level = f"{100 * ci:g}%"
+    return [f"Difference = condition minus reference, in percentage points of strict exam accuracy.",
+            f"**Primary CI ({level}):** bootstrap over the exam questions of the per-question difference "
+            f"averaged over seeds ({n_boot} resamples). "
+            f"**Two-level CI ({level}, secondary):** resamples seeds and questions; known to be too wide.",
+            "Pre-registered rule (Amendment 1): a difference counts only if the primary CI excludes 0 "
+            "**and** every seed's difference has the same sign."]
+
+
 def seed_note(per_seed):
     seeds = sorted(per_seed["seed"].dropna().unique())
     return f"Thin lines: individual seeds ({', '.join(str(s) for s in seeds)}). Band: 95% CI over seeds."
@@ -182,12 +206,9 @@ def phase_1_2(df, reference, out_dir, n_boot):
     save(fig, os.path.join(out_dir, "accuracy_vs_step.png"))
 
     # Table of paired differences vs the reference condition, at every shared step.
-    lines = [f"# Paired differences vs `{reference}`", "",
-             "Difference = condition minus reference, in percentage points of strict exam accuracy.",
-             f"95% CI from the pre-registered bootstrap over seeds and questions ({n_boot} resamples).",
-             "A difference counts only if the CI excludes 0.", "",
-             "| Step | Condition | Accuracy (mean) | Format OK | Lenient acc. | Difference | 95% CI | Per seed | Verdict |",
-             "|---:|---|---:|---:|---:|---:|---|---|---|"]
+    lines = [f"# Paired differences vs `{reference}`", ""] + rule_explanation(0.95, n_boot) + [
+             "", "| Step | Condition | Accuracy (mean) | Format OK | Lenient acc. " + DIFF_HEADER,
+             "|---:|---|---:|---:|---:" + DIFF_RULE]
     for step in sorted(per_seed["step_or_round"].unique()):
         for condition in sorted(per_seed["condition"].unique()):
             here = per_seed[(per_seed.condition == condition) & (per_seed.step_or_round == step)]
@@ -197,19 +218,17 @@ def phase_1_2(df, reference, out_dir, n_boot):
             len_acc = pct(here["lenient_accuracy"].mean()) if "lenient_accuracy" in here else "n/a"
             if condition == reference:
                 lines.append(f"| {step} | {condition} (reference) | {pct(here['accuracy'].mean())} | "
-                             f"{fmt} | {len_acc} | | | | |")
+                             f"{fmt} | {len_acc} | | | | | | |")
                 continue
             try:
                 a, b, _, _ = paired_arrays(df, reference, condition, step)
             except ValueError as problem:
                 lines.append(f"| {step} | {condition} | {pct(here['accuracy'].mean())} | {fmt} | "
-                             f"{len_acc} | | | | not paired: {problem} |")
+                             f"{len_acc} | | | | | | not paired: {problem} |")
                 continue
-            r = paired_bootstrap_diff(a, b, n_boot=n_boot)
-            verdict = "better" if r["ci_low"] > 0 else "worse" if r["ci_high"] < 0 else "no clear difference"
+            r = clear_difference(a, b, n_boot=n_boot, ci=0.95)
             lines.append(f"| {step} | {condition} | {pct(here['accuracy'].mean())} | {fmt} | {len_acc} | "
-                         f"{pts(r['diff'])} | {pts(r['ci_low'])} to {pts(r['ci_high'])} | "
-                         f"{', '.join(pts(s) for s in r['per_seed'])} | {verdict} |")
+                         + diff_cells(r))
     write_markdown(os.path.join(out_dir, "paired_differences.md"), lines)
 
 
@@ -287,19 +306,22 @@ def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir):
               "easy <= 3, medium 4-5, hard >= 6.", "",
               "Exam questions per slice: " + ", ".join(f"{s} {n}" for s, n in counts.items()), ""]
 
+    # Bonferroni: with 2 primary comparisons each uses a 97.5% CI (pre-registration, Amendment 1).
+    ci = 1 - 0.05 / len(ship_against)
+    lines += [f"## Primary comparisons ({len(ship_against)} of them, so each uses a {100 * ci:g}% CI)", ""]
+    lines += rule_explanation(ci, n_boot) + [""]
     for reference in ship_against:
         a, b, seeds, indices = paired_arrays(df, reference, candidate, final_round)
         slices = [slice_of[i] for i in indices]
-        v = ship_verdict(a, b, slices, n_boot=n_boot, name_a=reference, name_b=candidate)
+        v = ship_verdict(a, b, slices, n_boot=n_boot, ci=ci, name_a=reference, name_b=candidate)
         lines += [f"### {candidate} vs {reference} (round {final_round})", "",
-                  "| Slice | Questions | Difference | 95% CI | Per seed | Clearly worse? |",
-                  "|---|---:|---:|---|---|---|"]
+                  "| Slice | Questions " + DIFF_HEADER,
+                  "|---|---:" + DIFF_RULE]
         rows = [("overall", v["overall"])] + list(v["by_slice"].items())
         for name, r in rows:
-            worse = "" if name == "overall" else ("YES" if r["significantly_worse"] else "no")
-            lines.append(f"| {name} | {r['n_questions']} | {pts(r['diff'])} | {pts(r['ci_low'])} to "
-                         f"{pts(r['ci_high'])} | {', '.join(pts(s) for s in r['per_seed'])} | {worse} |")
+            lines.append(f"| {name} | {r['primary']['n_questions']} | " + diff_cells(r))
         lines += ["", f"**Ship rule:** {v['verdict']}", "",
+                  "(A slice blocks shipping only if its verdict is **worse**.)", "",
                   "Plain reading: " + describe_difference(v["overall"], reference, candidate), ""]
     write_markdown(os.path.join(out_dir, "phase3_summary.md"), lines)
 

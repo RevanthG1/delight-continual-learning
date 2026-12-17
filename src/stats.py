@@ -3,8 +3,10 @@ stats.py -- the pre-registered statistics (docs/PREREGISTRATION.md, "Statistics"
 
 WHAT THIS FILE DOES
 -------------------
-1. paired_bootstrap_diff : "Is condition B better than condition A on the exam?"
-                           Gives the average difference and a 95% confidence interval.
+1. clear_difference      : "Is condition B clearly better than condition A on the exam?"
+                           Uses question_bootstrap_diff (primary CI) plus the rule that
+                           all seeds must agree in sign; also reports the cautious
+                           two-level paired_bootstrap_diff (secondary). (Amendment 1.)
 2. mean_ci_over_seeds    : average of a number over seeds, with a 95% interval
                            (used for the shaded bands on curve plots).
 3. difficulty_slice      : labels a GSM8K question easy / medium / hard.
@@ -19,7 +21,8 @@ HOW TO READ A CONFIDENCE INTERVAL (CI) HERE
 A 95% CI of [+1.0, +4.0] points means: "given how much the result jumps
 around between seeds and between questions, the true improvement is very
 probably somewhere between 1 and 4 points." If the CI includes 0 (for example
-[-1.0, +3.0]) we say "no clear difference", as the pre-registration requires.
+[-1.0, +3.0]), or the seeds disagree in sign, we say "no clear difference",
+as the pre-registration (Amendment 1) requires.
 """
 
 import glob
@@ -35,8 +38,14 @@ from common import read_jsonl, wilson_interval  # noqa: F401  (wilson_interval r
 
 
 # ---------------------------------------------------------------------------
-# 1. Paired bootstrap
+# 1. Paired comparisons of two conditions
 # ---------------------------------------------------------------------------
+# Pre-registration, Amendment 1 (2026-12-16, before any training result):
+#   PRIMARY   = question_bootstrap_diff + "all seeds agree in sign" (see clear_difference)
+#   SECONDARY = paired_bootstrap_diff (the original two-level bootstrap; reported, more cautious)
+# Phase 3's two primary comparisons use a 97.5% CI (ci=0.975), because two
+# comparisons are made (Bonferroni correction). Everything else uses 95%.
+
 def _as_seed_by_question(x, name):
     """Turn the input into a 2-D float array: one row per seed, one column per question."""
     x = np.asarray(x, dtype=float)
@@ -47,63 +56,98 @@ def _as_seed_by_question(x, name):
     return x
 
 
-def paired_bootstrap_diff(a, b, n_boot=10000, seed=0):
-    """Average difference (b minus a) in accuracy, with a 95% bootstrap CI.
+def _paired_difference(a, b):
+    """b - a as a (n_seeds, n_questions) array, after checking the shapes match.
 
-    INPUTS
-      a, b : arrays of shape (n_seeds, n_questions) holding 1 (right) or 0 (wrong).
-             Row i of `a` and row i of `b` must come from the SAME seed, and
-             column j must be the SAME exam question in both (paired design).
-             If `a` has only one row (e.g. the base model, which is deterministic
-             and has no seeds), that row is compared against every seed of `b`.
-      n_boot : number of bootstrap resamples (pre-registered: 10,000).
-      seed : random seed for the bootstrap itself, so results are repeatable.
-
-    RETURNS a dict:
-      diff            -- mean of (b - a) over all seeds and questions (a fraction;
-                         0.03 means b is 3 percentage points better)
-      ci_low, ci_high -- the 95% CI for diff (2.5th and 97.5th percentiles)
-      per_seed        -- list: the difference for each seed separately
-      n_seeds, n_questions, n_boot
-
-    WHY WE RESAMPLE BOTH SEEDS AND QUESTIONS
-      Our measured difference could be "lucky" for two separate reasons:
-        (1) Seed luck: training is random. Another seed could have trained a
-            slightly better or worse model. We capture this by resampling seeds.
-        (2) Question luck: the 300 exam questions are a sample of all possible
-            GSM8K-style questions. A different 300 could favour one condition
-            more. We capture this by resampling questions.
-      In each resample we pick seeds with replacement AND questions with
-      replacement, and apply the SAME question picks to every seed and to both
-      conditions. That keeps the pairing intact: question j for A is always
-      compared with question j for B. (Statisticians call this a two-way or
-      "pigeonhole" bootstrap for a seeds x questions table.)
-
-    HONEST CAVEATS
-      * With only 3 seeds, the seed resampling is coarse: there are only 10
-        distinct ways to draw 3 seeds from 3 with replacement, and 1 time in 9
-        all three draws are the same seed. The bootstrap also tends to
-        UNDER-state seed-to-seed spread when there are this few seeds. So the
-        CI mostly reflects question-to-question variation, plus a rough
-        allowance for seed variation. Always look at the per-seed differences
-        too: if the seeds disagree in sign, be cautious even if the CI excludes 0.
-      * Resampling both ways at once counts part of the noise twice (the
-        answer-to-answer randomness of each seed is picked up by BOTH the
-        seed draw and the question draw), which makes the CI WIDER (more
-        cautious) than needed. In simulations with 3 seeds x 300 questions
-        (2026-12-16) the CI was about 1.5x wider than ideal and contained the
-        true difference 99-100% of the time instead of 95%. So this test can
-        miss a real but small effect; it is unlikely to invent a fake one.
-        We keep it because it is what the pre-registration specifies.
+    If `a` has only one row (e.g. the base model, which is deterministic and
+    has no seeds), that row is compared against every seed of `b`.
     """
     a = _as_seed_by_question(a, "a")
     b = _as_seed_by_question(b, "b")
     if a.shape[0] == 1 and b.shape[0] > 1:
-        a = np.repeat(a, b.shape[0], axis=0)   # base model: same answers for every seed
+        a = np.repeat(a, b.shape[0], axis=0)
     if a.shape != b.shape:
         raise ValueError(f"a and b must have the same shape, got {a.shape} and {b.shape}")
+    return b - a
 
-    diff = b - a                               # shape (n_seeds, n_questions)
+
+def _same_sign(per_seed):
+    """True if every per-seed difference is above 0, or every one is below 0 (a 0 breaks it)."""
+    per_seed = np.asarray(per_seed)
+    return bool((per_seed > 0).all() or (per_seed < 0).all())
+
+
+def question_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
+    """PRIMARY method: average difference (b minus a), with a bootstrap CI over questions.
+
+    INPUTS
+      a, b : arrays of shape (n_seeds, n_questions) holding 1 (right) or 0 (wrong).
+             Row i of `a` and of `b` come from the SAME seed; column j is the SAME
+             exam question in both (paired design).
+      n_boot : number of bootstrap resamples (pre-registered: 10,000).
+      seed   : random seed of the bootstrap itself, so results are repeatable.
+      ci     : confidence level: 0.95, or 0.975 for Phase 3's two primary comparisons.
+
+    HOW IT WORKS
+      1. For each exam question, average the difference (b - a) over the seeds.
+         That gives one number per question, e.g. +1/3 if B fixed it in one seed.
+      2. Resample those per-question numbers with replacement many times; the
+         spread of their averages gives the CI.
+    This measures "question luck" (a different set of exam questions could
+    favour one side). With only 3 seeds it does NOT fully measure "seed luck"
+    (another training run could have come out better or worse). That is why the
+    amended rule also requires all seeds to agree in sign (see clear_difference).
+
+    RETURNS a dict:
+      diff, ci_low, ci_high  -- mean difference and its CI (fractions: 0.03 = 3 points)
+      per_seed               -- the difference for each seed separately
+      all_seeds_same_sign    -- True if every seed's difference is > 0, or every one is < 0
+      ci_level, n_seeds, n_questions, n_boot, method
+    """
+    diff = _paired_difference(a, b)
+    n_seeds, n_questions = diff.shape
+    per_question = diff.mean(axis=0)          # one number per question
+    rng = np.random.default_rng(seed)
+
+    boot_means = np.empty(n_boot)
+    for k in range(n_boot):
+        pick = rng.integers(0, n_questions, size=n_questions)   # questions, with replacement
+        boot_means[k] = per_question[pick].mean()
+
+    tail = 100 * (1 - ci) / 2                                   # 2.5 for a 95% CI
+    ci_low, ci_high = np.percentile(boot_means, [tail, 100 - tail])
+    per_seed = diff.mean(axis=1)
+    return {
+        "method": "question bootstrap (primary)",
+        "diff": float(diff.mean()),
+        "ci_low": float(ci_low),
+        "ci_high": float(ci_high),
+        "per_seed": [float(v) for v in per_seed],
+        "all_seeds_same_sign": _same_sign(per_seed) if n_seeds > 1 else None,
+        "ci_level": ci,
+        "n_seeds": int(n_seeds),
+        "n_questions": int(n_questions),
+        "n_boot": int(n_boot),
+    }
+
+
+def paired_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
+    """SECONDARY method (the original pre-registered one): two-level bootstrap.
+
+    Same inputs and outputs as question_bootstrap_diff, but every resample
+    picks seeds with replacement AND questions with replacement (the same
+    question picks for every chosen seed and both conditions).
+
+    WHY IT IS NOW ONLY SECONDARY
+      Resampling both ways counts part of the noise twice (each seed's
+      answer-to-answer randomness is picked up by BOTH the seed draw and the
+      question draw), so the CI is too wide. In simulations with 3 seeds x 300
+      questions (2026-12-16) it was about 1.5x wider than ideal and contained
+      the true difference 99-100% of the time instead of 95%. It is still
+      reported, as a cautious second opinion. Also note: with only 3 seeds
+      there are just 10 distinct ways to draw seeds, so the seed part is coarse.
+    """
+    diff = _paired_difference(a, b)
     n_seeds, n_questions = diff.shape
     rng = np.random.default_rng(seed)
 
@@ -111,35 +155,68 @@ def paired_bootstrap_diff(a, b, n_boot=10000, seed=0):
     for k in range(n_boot):
         seed_pick = rng.integers(0, n_seeds, size=n_seeds)              # seeds, with replacement
         question_pick = rng.integers(0, n_questions, size=n_questions)  # questions, with replacement
-        # Same question_pick for every chosen seed (and, because we work on
-        # the difference, automatically the same for both conditions).
         boot_means[k] = diff[np.ix_(seed_pick, question_pick)].mean()
 
-    ci_low, ci_high = np.percentile(boot_means, [2.5, 97.5])
+    tail = 100 * (1 - ci) / 2
+    ci_low, ci_high = np.percentile(boot_means, [tail, 100 - tail])
+    per_seed = diff.mean(axis=1)
     return {
+        "method": "two-level bootstrap (secondary)",
         "diff": float(diff.mean()),
         "ci_low": float(ci_low),
         "ci_high": float(ci_high),
-        "per_seed": [float(v) for v in diff.mean(axis=1)],
+        "per_seed": [float(v) for v in per_seed],
+        "all_seeds_same_sign": _same_sign(per_seed) if n_seeds > 1 else None,
+        "ci_level": ci,
         "n_seeds": int(n_seeds),
         "n_questions": int(n_questions),
         "n_boot": int(n_boot),
     }
 
 
-def describe_difference(result, name_a="A", name_b="B"):
-    """One plain-English sentence for a paired_bootstrap_diff result."""
-    d, lo, hi = 100 * result["diff"], 100 * result["ci_low"], 100 * result["ci_high"]
-    if lo > 0:
-        verdict = f"{name_b} is better than {name_a}"
-    elif hi < 0:
-        verdict = f"{name_b} is worse than {name_a}"
-    else:
-        verdict = f"no clear difference between {name_b} and {name_a}"
-    seeds = ", ".join(f"{100 * s:+.1f}" for s in result["per_seed"])
-    return (f"{verdict}: {d:+.1f} points (95% CI {lo:+.1f} to {hi:+.1f}); "
-            f"per seed: {seeds}")
+def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95):
+    """The amended pre-registered decision: is there a CLEAR difference between a and b?
 
+    A difference counts only if BOTH:
+      (a) the primary (question bootstrap) CI excludes 0, and
+      (b) every seed's difference has the same sign as that CI.
+    (With a single seed, e.g. two deterministic runs, only (a) applies.)
+
+    Returns a dict with:
+      direction  -- "better" (b > a), "worse" (b < a), or "none" (no clear difference)
+      reason     -- plain-English explanation
+      primary    -- the question_bootstrap_diff result
+      secondary  -- the paired_bootstrap_diff result (reported only, never decides)
+    """
+    primary = question_bootstrap_diff(a, b, n_boot=n_boot, seed=seed, ci=ci)
+    secondary = paired_bootstrap_diff(a, b, n_boot=n_boot, seed=seed, ci=ci)
+    per_seed = np.asarray(primary["per_seed"])
+    one_seed = primary["n_seeds"] == 1
+    level = f"{100 * ci:g}%"
+
+    if primary["ci_low"] > 0 and (one_seed or (per_seed > 0).all()):
+        direction, reason = "better", f"{level} CI above 0 and every seed positive"
+    elif primary["ci_high"] < 0 and (one_seed or (per_seed < 0).all()):
+        direction, reason = "worse", f"{level} CI below 0 and every seed negative"
+    elif primary["ci_low"] > 0 or primary["ci_high"] < 0:
+        direction, reason = "none", f"{level} CI excludes 0 but the seeds disagree in sign"
+    else:
+        direction, reason = "none", f"{level} CI includes 0"
+    return {"direction": direction, "reason": reason, "primary": primary, "secondary": secondary}
+
+
+def describe_difference(result, name_a="A", name_b="B"):
+    """One plain-English sentence for a clear_difference result."""
+    p, s = result["primary"], result["secondary"]
+    verdict = {"better": f"{name_b} is better than {name_a}",
+               "worse": f"{name_b} is worse than {name_a}",
+               "none": f"no clear difference between {name_b} and {name_a}"}[result["direction"]]
+    level = f"{100 * p['ci_level']:g}%"
+    seeds = ", ".join(f"{100 * v:+.1f}" for v in p["per_seed"])
+    return (f"{verdict} ({result['reason']}): {100 * p['diff']:+.1f} points, "
+            f"{level} CI {100 * p['ci_low']:+.1f} to {100 * p['ci_high']:+.1f} "
+            f"(cautious two-level CI {100 * s['ci_low']:+.1f} to {100 * s['ci_high']:+.1f}); "
+            f"per seed: {seeds}")
 
 # ---------------------------------------------------------------------------
 # 2. Mean and CI over seeds (for curves)
@@ -233,17 +310,24 @@ def exam_slices(data_dir):
 # ---------------------------------------------------------------------------
 # 4. The ship rule
 # ---------------------------------------------------------------------------
-def ship_verdict(a, b, slices, n_boot=10000, seed=0, name_a="reference", name_b="delight"):
-    """Apply the pre-registered ship rule to condition b (delight) vs a (reference).
+def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
+                 name_a="reference", name_b="delight"):
+    """Apply the pre-registered ship rule (as amended) to condition b (delight) vs a (reference).
 
-    a, b   : (n_seeds, n_questions) arrays of 0/1, paired as in paired_bootstrap_diff.
+    a, b   : (n_seeds, n_questions) arrays of 0/1, paired as in question_bootstrap_diff.
     slices : list of length n_questions with 'easy' / 'medium' / 'hard'
              (the label of each question column, in the same order).
+    ci     : CI level. Use 0.975 for Phase 3's two primary comparisons
+             (delight vs highest_grade, delight vs random), 0.95 otherwise.
 
     Rule: b "ships" only if
-      (1) overall, the 95% CI of (b - a) is entirely above 0, AND
-      (2) no slice has a 95% CI entirely below 0.
-    Each slice is bootstrapped on its own questions only.
+      (1) overall, b is clearly better (clear_difference says "better": the
+          primary CI is entirely above 0 AND every seed's difference is above 0), AND
+      (2) no difficulty slice is clearly worse (clear_difference says "worse"
+          on that slice's questions alone, at the same CI level).
+    Note: (2) uses the same "clear" definition as everything else, so a slice
+    must also be negative in every seed to block shipping. The hard slice has
+    only 40 exam questions, so (2) is a weak check there.
 
     Returns a dict with every number and a plain-English 'verdict' string.
     """
@@ -253,36 +337,39 @@ def ship_verdict(a, b, slices, n_boot=10000, seed=0, name_a="reference", name_b=
     if len(slices) != b.shape[1]:
         raise ValueError("slices must have one label per question column")
 
-    overall = paired_bootstrap_diff(a, b, n_boot=n_boot, seed=seed)
+    overall = clear_difference(a, b, n_boot=n_boot, seed=seed, ci=ci)
     by_slice = {}
     for label in SLICE_ORDER + sorted(set(slices) - set(SLICE_ORDER)):
         columns = np.where(slices == label)[0]
         if len(columns) == 0:
             continue
-        result = paired_bootstrap_diff(a[:, columns], b[:, columns], n_boot=n_boot, seed=seed)
-        result["significantly_worse"] = result["ci_high"] < 0
+        result = clear_difference(a[:, columns], b[:, columns], n_boot=n_boot, seed=seed, ci=ci)
+        result["clearly_worse"] = result["direction"] == "worse"
         by_slice[label] = result
 
-    better_overall = overall["ci_low"] > 0
-    worse_slices = [label for label, r in by_slice.items() if r["significantly_worse"]]
+    better_overall = overall["direction"] == "better"
+    worse_slices = [label for label, r in by_slice.items() if r["clearly_worse"]]
     ships = better_overall and not worse_slices
 
+    p = overall["primary"]
+    numbers = (f"{100 * p['diff']:+.1f} points, {100 * ci:g}% CI {100 * p['ci_low']:+.1f} "
+               f"to {100 * p['ci_high']:+.1f}, per seed "
+               + ", ".join(f"{100 * v:+.1f}" for v in p["per_seed"]))
     if ships:
-        verdict = (f"SHIPS: {name_b} beats {name_a} overall "
-                   f"({100 * overall['diff']:+.1f} points, CI {100 * overall['ci_low']:+.1f} "
-                   f"to {100 * overall['ci_high']:+.1f}) and is not clearly worse on any slice.")
+        verdict = (f"SHIPS: {name_b} is clearly better than {name_a} overall ({numbers}) "
+                   f"and not clearly worse on any slice.")
     elif not better_overall:
         verdict = (f"DOES NOT SHIP: {name_b} is not clearly better than {name_a} overall "
-                   f"({100 * overall['diff']:+.1f} points, CI {100 * overall['ci_low']:+.1f} "
-                   f"to {100 * overall['ci_high']:+.1f}; the CI must be entirely above 0).")
+                   f"({numbers}; {overall['reason']}).")
         if worse_slices:
             verdict += f" It is also clearly worse on: {', '.join(worse_slices)}."
     else:
-        verdict = (f"DOES NOT SHIP: {name_b} is better than {name_a} overall but clearly worse "
-                   f"on: {', '.join(worse_slices)}.")
+        verdict = (f"DOES NOT SHIP: {name_b} is better than {name_a} overall ({numbers}) but clearly "
+                   f"worse on: {', '.join(worse_slices)}.")
 
     return {
         "comparison": f"{name_b} minus {name_a}",
+        "ci_level": ci,
         "overall": overall,
         "by_slice": by_slice,
         "better_overall": better_overall,
@@ -290,7 +377,6 @@ def ship_verdict(a, b, slices, n_boot=10000, seed=0, name_a="reference", name_b=
         "ships": ships,
         "verdict": verdict,
     }
-
 
 # ---------------------------------------------------------------------------
 # 5. Loading run folders
