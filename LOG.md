@@ -321,3 +321,17 @@ memory allows.
 - `src/stats.py`: `two_level_primary` option (Amendment 2: two-level CI decides when seed SD > 1.5);
   `scripts/make_figures.py`: `--two-level-primary`, `--round0-base` (Amendment 8: base exam as round 0).
   2 new tests; 144 pass. Dry run on copied runs OK. Claude decided (delegated).
+
+## 2026-12-17 19:35 — Pause from sleep (no data lost)
+- 18:30 macOS forced a "Thermal Emergency Sleep" (laptop too hot); 19:01 charger unplugged + lid closed → clamshell sleep until 19:31.
+- Jobs paused, not killed: random seeds 1–2 alive at round 6. Done so far: delight ×3, highest_grade ×3 (6/15).
+- ~1 h lost. Asked Revanth to keep it plugged in, lid open, on a hard surface.
+
+## 2026-12-17 21:45 — PRIMARY RESULT (Phase 3, round 10, exam)
+- Battery hit 1% → Low Power Sleep 20:52 (~13 min); now on AC. 10/15 runs done (delight, highest_grade, random ×3; newest seed 1).
+- Pre-registered analysis (`make_figures.py --two-level-primary`, on the 9 primary runs via links):
+  - delight 48.1% (48.7/46.3/49.3), highest_grade 46.8% (47.7/47.0/45.7), random 42.0% (45.3/35.0/45.7); base 46.7%.
+  - delight − highest_grade = +1.3, 97.5% CI −3.8 to +6.6, seeds split → no clear difference.
+  - delight − random = +6.1, 97.5% CI −0.3 to +13.2, seeds agree → no clear difference (question-bootstrap +2.6 to +9.6, reported only).
+  - Verdict: DOES NOT SHIP vs either. Honest reading: surprisal adds nothing detectable over "correct answers only"; random training on wrong answers slowly hurts.
+- README filled with these numbers (also fixed 10%/26 → 20%/51). newest/upper still running.

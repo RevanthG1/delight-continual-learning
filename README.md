@@ -1,16 +1,22 @@
 # Which attempts should a model learn from when it can only afford a few?
 
-<!-- DRAFT 2026-12-17: ⟨TBD⟩ marks numbers that fill in when the runs finish. Nothing here is final. -->
+<!-- DRAFT 2026-12-17 21:45: primary results final; newest/upper rows fill in when those runs finish. -->
 
 A small, pre-registered experiment on budgeted continual learning: a model answers a stream of questions
-**once each**, and can afford to train on only **10%** of its attempts. Does choosing those attempts by
+**once each**, and can afford to train on only **20%** of its attempts. Does choosing those attempts by
 **delight** (advantage × surprisal, from Osband's *Delightful Policy Gradient*, arXiv 2603.14608) teach it more
 than simpler choices?
 
 ## Result in one paragraph
 
-⟨TBD after Phase 3: one honest sentence on delight vs highest-grade and vs random at round 10, with the 97.5% CIs,
-and what it means. One sentence on the Phase 1 context. One sentence on the main limit.⟩
+**Delight was not clearly better than either simpler rule.** Against *highest-grade* (the correct attempts in random
+order) it scored +1.3 points (97.5% CI −3.8 to +6.6) with the seeds split, so ranking by surprise added nothing we
+could detect. Against *random* it scored +6.1 points and won on all 3 seeds, but our pre-registered cautious CI
+(−0.3 to +13.2) just includes 0, so by our own rule it does not count as a clear win. What the chart does show:
+training on randomly picked attempts slowly hurt the model (46.7% → 42.0%, one seed fell to 35.0%), while training
+only on correct attempts (delight or highest-grade) held it at or slightly above the base. So most of delight's edge
+over random likely comes from skipping wrong answers, not from surprise. Plain RL training (Phase 1) also did not
+clearly help this 0.5B model, and with 3 seeds we can only see differences of roughly 5+ points.
 
 ![Exam accuracy vs training attempts used](results/figures/phase3/accuracy_vs_examples.png)
 
@@ -28,7 +34,8 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
   (hand-checked 20/20). One MacBook (M5 Pro). Base model: 46.7% on a fixed 300-question held-out exam.
 - **Phase 1 (does RL training help at all here?):** plain GRPO, 3 seeds, 150 steps, LR chosen on a separate dev set.
 - **Phase 3 (the main experiment):** a stream of 10 rounds × 256 new questions, one attempt each. Each round a rule
-  picks 26 attempts (10%) to train on with the same loss. Rules: **delight**, **highest-grade** (correct attempts,
+  picks 51 attempts (20%) to train on with the same loss (the plan was 10%; a pre-registered pilot check moved it
+  to 20%, Amendments 6 and 8). Rules: **delight**, **highest-grade** (correct attempts,
   random order: isolates whether *surprise* adds anything), **random**, **newest**, and an **upper bound** (train on all).
   3 seeds each. The exam is never used for any choice; choices use a separate 200-question dev set.
 - **Pre-registered:** the plan, primary comparisons and statistics were written before results and every later
@@ -41,20 +48,28 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
 |---|---|
 | Base model | 46.7% |
 | Plain GRPO, 150 steps (seeds 1 / 2 / 3) | 45.3% / 52.3% / 52.3% (mean 50.0%) |
-| Phase 3, round 10 (mean of 3 seeds): delight / highest-grade / random / newest / upper | ⟨TBD⟩ |
+| Phase 3, round 10, **delight** (seeds 48.7 / 46.3 / 49.3) | 48.1% |
+| Phase 3, round 10, **highest-grade** (seeds 47.7 / 47.0 / 45.7) | 46.8% |
+| Phase 3, round 10, **random** (seeds 45.3 / 35.0 / 45.7) | 42.0% |
+| Phase 3, round 10, newest / upper bound (train on all) | ⟨running⟩ |
 
 - **Phase 1:** +3.3 points over the base on average, but the 95% CI is −3.0 to +9.3 and one seed got worse,
   so plain training did not clearly help. Training reward rose and the model became more confident (surprisal fell), but greedy exam
   accuracy moved by about as much as seed-to-seed noise (~5 points).
 - **A failure worth knowing:** training 4 passes over each small picked set made the model collapse (0% on dev,
   answers no longer in the required format). The pre-registered pilot caught this before the main experiment.
-- **Phase 3:** ⟨TBD⟩
+- **Phase 3 (primary, 2 comparisons, 97.5% two-level bootstrap CI, pre-registered):**
+  delight − highest-grade = **+1.3** (−3.8 to +6.6; seeds +1.0 / −0.7 / +3.7) → no clear difference.
+  delight − random = **+6.1** (−0.3 to +13.2; seeds +3.3 / +11.3 / +3.7) → no clear difference by our rule
+  (the less cautious question-bootstrap CI, reported only, is +2.6 to +9.6). Full tables incl. easy/medium/hard:
+  `results/figures/phase3/phase3_summary.md`.
 
 ## What this does not show
 
 - One small model on short math problems, not long agent tasks. Effects may differ at scale.
 - 3 seeds with ~5-point seed-to-seed spread: we can only detect differences of roughly 5+ points.
-- Rewards are exact 0/1, so delight mostly reduces to "correct answers, ranked by surprise".
+- Rewards are exact 0/1, so delight mostly reduces to "correct answers, ranked by surprise" (100% of its picks
+  were correct).
 - Not run (cut for time, see Amendment 8): recomputing surprisal under the current model (staleness fix), the
   delight-gated loss, noisy-grader and similarity-baseline variants, longer Phase 1 training.
 
@@ -66,4 +81,4 @@ working as a research agent under Revanth's direction; every decision and who ma
 ## Reproduce
 
 `pip install -r requirements.txt`, then `scripts/train_grpo.py` (Phase 1) and `scripts/stream.py` (Phase 3); exact
-commands are in `LOG.md` and `docs/STATUS.md`. Tests: `python -m unittest` (142 pass).
+commands are in `LOG.md` and `docs/STATUS.md`. Tests: `python -m unittest` (144 pass).
