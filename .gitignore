@@ -1,9 +1,10 @@
-__pycache__/
-*.pyc
-.ipynb_checkpoints/
-.DS_Store
-checkpoints/
-*.safetensors
 *.bin
+*.pyc
+*.safetensors
+.DS_Store
+.ipynb_checkpoints/
 .venv/
+__pycache__/
+checkpoints/
+repro/
 runs/

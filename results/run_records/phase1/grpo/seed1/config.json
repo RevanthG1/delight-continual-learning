@@ -1,0 +1,80 @@
+{
+  "args": {
+    "loss": "grpo",
+    "seed": 1,
+    "lr": 3e-05,
+    "steps": 150,
+    "eval_steps": "0,50,100,150",
+    "eval_set": "exam",
+    "out": "<project>/runs/phase1/grpo/seed1",
+    "questions_per_step": 8,
+    "group_size": 8,
+    "temperature": 1.0,
+    "max_new_tokens": 512,
+    "warmup_steps": 5,
+    "max_grad_norm": 1.0,
+    "eta": 1.0,
+    "lora_rank": 16,
+    "lora_alpha": 32,
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "dtype": "auto",
+    "eval_batch_size": 32,
+    "eval_max_new_tokens": 512,
+    "sample_batch_size": 128,
+    "micro_batch_size": 8,
+    "grad_ckpt": 1,
+    "ckpt_every": 10
+  },
+  "device": "mps",
+  "dtype": "torch.float32",
+  "environment": {
+    "python": "3.12.16",
+    "torch": "2.14.1",
+    "platform": "darwin",
+    "device": "mps",
+    "transformers": "5.27.1",
+    "peft": "0.22.0",
+    "datasets": "5.2.0",
+    "accelerate": "1.16.0",
+    "numpy": "2.5.5",
+    "git_commit": "f11ec3b71bdd8a761aa8dc429d93f3c260bf74f2",
+    "git_dirty": false,
+    "model_dtype": "torch.float32",
+    "lora_dtype": "torch.float32",
+    "n_trainable_params": 8798208
+  },
+  "first_question_ids": [
+    [
+      2337,
+      688,
+      7319,
+      6499,
+      6679,
+      4222,
+      3588,
+      5224
+    ],
+    [
+      2620,
+      6991,
+      4645,
+      3727,
+      1271,
+      6881,
+      2640,
+      1978
+    ],
+    [
+      3944,
+      4133,
+      1749,
+      5801,
+      3284,
+      6505,
+      4009,
+      7079
+    ]
+  ],
+  "started_at": "2026-12-17 02:25:06",
+  "notes": "loss = -(sum_i sum_t w_it * A_i * log pi_it) / (all answer tokens in the step); A = (r - group mean)/(group sample std + 1e-4); answers with A = 0 skipped (zero gradient); no optimizer step if every A = 0."
+}

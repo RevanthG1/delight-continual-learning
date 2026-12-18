@@ -340,3 +340,31 @@ memory allows.
 - newest 44.6% (43.3/44.0/46.3). upper (train on all) 0.0% on all seeds: exam r4 48.7/45.0/26.3 → r8 0/0/0; outputs are runs of "+" (format 0%). Real collapse, not a grading bug (checked raw outputs). Same failure family as E4 pilot; hypothesis (untested): unclipped negative-advantage updates, no KL.
 - Primary verdicts unchanged (re-ran on all 15; identical tables). README final except Revanth's "Who did what" line.
 - Front-page chart = 3 primary rules only (`results/figures/phase3_primary/`), since the upper collapse squashes the axis; full 5-rule chart kept and linked. Claude decided (delegated).
+
+## 2026-12-18 14:40–15:30 PST — scheduled run: final pieces (Phase 1 chart, Phase 5 audit, repro notebook)
+- Nothing was running (heartbeat 03:50, stale), so this run did the remaining Claude-side steps. No new training.
+- **Phase 1 chart** `results/figures/phase1/accuracy_vs_step.png` (steps 0–150 only; seed 1's step-200 eval was
+  left out on purpose, Amendment 8 reports Phase 1 at 150). Fixed a chart bug in `make_figures.py`: y-axis labels
+  were rounded (a tick at 42.5% read "42%"); ticks now fall on whole numbers. All charts were redrawn; every
+  table is byte-identical to before (only tick labels changed). Claude decided (delegated).
+- **Phase 5 audit (pre-registered)** `scripts/phase5_audit.py` → `results/phase5_audit.md` (readable) and
+  `.csv` (labels). The 20 highest-delight attempts delight picked in Phase 3 seed 1. Claude's first reading:
+  **13 breakthrough** (correct reasoning, sometimes messy), **7 lucky** (right number, broken reasoning: e.g.
+  divides 50 by 9 cars then rounds to 5), **0 grader errors**. The 3 top-ranked were all lucky.
+  #20 boxed "50\text{R}" and the grader read 50: lenient, but the answer is right, so not a grader error.
+  - Plain English: delight likes correct answers the model found *surprising*. Reading them, many of the most
+    surprising correct answers are ones where the model stumbled onto the right number with nonsense steps. That
+    fits the main result (surprise added nothing over "just pick correct answers"), but it is 20 examples from one
+    seed and we did not read highest-grade's picks for comparison, so it is a hint, not a finding.
+  - **Revanth: please fill `revanth_label` in the CSV** (your call is final), and `human_verdict` in
+    `results/phase0_handcheck_review.csv` if you have time.
+- **Reproducibility:** `results/run_records/` (28 MB) holds compact copies of all 15 Phase 3 runs and 3 Phase 1
+  runs (settings, training log, picks, graded exam answers; answers cut at 600 characters; local paths scrubbed).
+  `notebooks/01_reproduce_results.ipynb` rebuilds every table/chart/verdict from them and checks they match;
+  tested here: Phase 1 and Phase 3 tables identical. Claude decided (delegated).
+- README: added the Phase 5 audit paragraph, the Phase 1 chart link, and the notebook in "Reproduce". 144 tests pass.
+- Not done, on purpose: Phase 1 seed 1 → step 300 (optional; would not change any reported result, and a long
+  hot GPU job right before submission risks the laptop sleeping/overheating). Claude decided (delegated).
+- **Project status: all Claude-side phases are done.** What remains is Revanth's: the "Who did what" line in the
+  README, their audit labels, deciding how to share the private repo (privacy check before any public step), and
+  writing + submitting the application note. Scheduled task `delight-project-resume` disabled.

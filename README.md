@@ -58,7 +58,7 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
 | Phase 3, round 10, newest (seeds 43.3 / 44.0 / 46.3) | 44.6% |
 | Phase 3, round 10, upper bound: train on all 2,560 (seeds 0 / 0 / 0) | 0.0% (collapsed) |
 
-- **Phase 1:** +3.3 points over the base on average, but the 95% CI is −3.0 to +9.3 and one seed got worse,
+- **Phase 1** (chart: `results/figures/phase1/accuracy_vs_step.png`): +3.3 points over the base on average, but the 95% CI is −3.0 to +9.3 and one seed got worse,
   so plain training did not clearly help. Training reward rose and the model became more confident (surprisal fell), but greedy exam
   accuracy moved by about as much as seed-to-seed noise (~5 points).
 - **A failure worth knowing:** training 4 passes over each small picked set made the model collapse (0% on dev,
@@ -72,6 +72,12 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
   answer a run of `+` signs. Same failure as the 4-pass pilot. Our guess (not tested): the plain loss pushes down
   wrong answers with no clipping or KL anchor, and enough of those pushes break the model's output format. Choosing
   *which* attempts to learn from mattered more than *how many*.
+- **What delight picks (Phase 5 audit, pre-registered).** We read the 20 attempts delight ranked highest (seed 1).
+  First reading by Claude (Revanth makes the final call; `results/phase5_audit.md`): 13 show correct reasoning,
+  7 reach the right number through broken reasoning ("lucky"), 0 grader errors. The 3 top-ranked were all lucky.
+  A plausible reading: among correct answers, the most *surprising* ones are often where the model stumbled onto
+  the answer, so ranking by surprise partly promotes lucky answers. This is 20 examples from one seed, and we did not
+  label highest-grade's picks for comparison, so it is a hint, not a result.
 
 ## What this does not show
 
@@ -89,5 +95,7 @@ working as a research agent under Revanth's direction; every decision and who ma
 
 ## Reproduce
 
-`pip install -r requirements.txt`, then `scripts/train_grpo.py` (Phase 1) and `scripts/stream.py` (Phase 3); exact
-commands are in `LOG.md` and `docs/STATUS.md`. Tests: `python -m unittest` (144 pass).
+- **Analysis (minutes, no GPU):** `notebooks/01_reproduce_results.ipynb` rebuilds every table, chart and verdict
+  above from the graded answers saved in `results/run_records/`, and checks they match the committed tables.
+- **Training (hours):** commands are in Part 2 of that notebook; each run's exact settings are in its `config.json`.
+  Base-model exam: `notebooks/00_base_model_exam.ipynb`. Tests: `python -m unittest` (144 pass).

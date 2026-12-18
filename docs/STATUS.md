@@ -1,6 +1,11 @@
 # STATUS (live): the single source of truth when resuming. Read all of it.
 
-Last heartbeat: 2026-12-18 03:50 PST — active chat. All model jobs finished; nothing running.
+Last heartbeat: 2026-12-18 15:30 PST — scheduled run. Nothing running.
+
+**PROJECT COMPLETE (Claude side), 2026-12-18 15:30.** All phases done: Phase 0/1/3 results, Phase 5 audit (first pass),
+README write-up, figures, repro notebook (`notebooks/01_reproduce_results.ipynb`). Scheduled task disabled.
+Left for Revanth only: README "Who did what" line; `revanth_label` in `results/phase5_audit.csv`; how to share the repo;
+write + submit the application note (~17:00 12/18).
 (The active chat runs `scripts/watch_next.sh` in the background: it refreshes the line above every 20 min and exits on
 seed 3 step 150, a failed lane/Traceback, or new auto_phase3 activity. A new chat after a handoff: restart it.)
 State at handoff: seed 3 step 53/150 (exam 43.0% at step 50); random_E4 round 8/10 (collapsed, reward 0.000);
@@ -52,12 +57,12 @@ Target: Phase 3 done by ~10:00 12/18; submission package (short write-up, figure
 1. DONE 14:20: Phase 1 at 150 = mean 50.0% vs base 46.7%, +3.3, two-level CI −3.0 to +9.3, gate not passed.
 2. DONE 15:06: E=1; budget gate FAILED (upper E1 43.5% < 52.0% dev) → budget 51 per Amendment 6; Phase 3 launched.
    Watcher wakes on the first Phase 3 DONE: sanity-check picks.jsonl/metrics (budget 51 used, delight picks mostly correct).
-3. While Phase 3 runs: Phase 1 figure (`scripts/make_figures.py --phase 1`); README landing page (drafted); teach Revanth the project in plain English (they must be able to explain it themselves).
-4. Phase 5 audit once `runs/phase3/delight/seed1/picks.jsonl` is complete (Claude first pass, Revanth decides).
+3. DONE 14:50 12/18: Phase 1 figure (`results/figures/phase1/`); README landing page (drafted); teach Revanth the project in plain English (they must be able to explain it themselves).
+4. DONE 15:00 12/18: Phase 5 audit first pass (13 breakthrough / 7 lucky / 0 grader errors; top 3 all lucky). Revanth to label.
 5. DONE 03:45 12/18: Phase 3 15/15 analysed; README filled (see LOG). Command used (tested 16:30 on copies):
    `.venv/bin/python scripts/make_figures.py --phase 3 --runs "runs/phase3/*/seed*" --candidate delight_b51 --ship-against highest_grade_b51 random_b51 --two-level-primary --round0-base results/phase0_mac_exam.jsonl --out results/figures/phase3`
    (conditions are named <rule>_b51; newest_b51/upper_b51 are reported in the table, not primary) → fill the write-up → Revanth reviews and submits (they do all submitting).
-6. Only if time remains: resume Phase 1 seed 1 to 300 (same command as before; it resumes from step 220).
+6. Skipped (optional, after submission if wanted): resume Phase 1 seed 1 to 300 (same command as before; it resumes from step 220).
 
 ## Gotchas learned the hard way
 - Lid closed on battery → clamshell sleep paused everything ~2 h (caffeinate can't stop it). Mac WAS on a **20 W

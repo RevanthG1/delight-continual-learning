@@ -123,6 +123,8 @@ def draw_curves(ax, per_seed, summary, colours, x_column):
         ax.fill_between(s["x"], s["low"], s["high"], color=colour, alpha=0.10, linewidth=0, zorder=2)
         ax.plot(s["x"], s["mean"], color=colour, linewidth=2.2, marker="o", markersize=6,
                 label=condition, zorder=3)
+    # Ticks at whole multiples of 1/2/5/10 points so labels are never rounded (no "42%" at 42.5%).
+    ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(nbins=8, steps=[1, 2, 5, 10]))
     ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
 
 
