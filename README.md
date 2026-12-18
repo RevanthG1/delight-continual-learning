@@ -1,6 +1,6 @@
 # Which attempts should a model learn from when it can only afford a few?
 
-<!-- DRAFT 2026-12-17 21:45: primary results final; newest/upper rows fill in when those runs finish. -->
+<!-- 2026-12-18: all 15 Phase 3 runs finished; numbers final. -->
 
 A small, pre-registered experiment on budgeted continual learning: a model answers a stream of questions
 **once each**, and can afford to train on only **20%** of its attempts. Does choosing those attempts by
@@ -15,10 +15,14 @@ could detect. Against *random* it scored +6.1 points and won on all 3 seeds, but
 (−0.3 to +13.2) just includes 0, so by our own rule it does not count as a clear win. What the chart does show:
 training on randomly picked attempts slowly hurt the model (46.7% → 42.0%, one seed fell to 35.0%), while training
 only on correct attempts (delight or highest-grade) held it at or slightly above the base. So most of delight's edge
-over random likely comes from skipping wrong answers, not from surprise. Plain RL training (Phase 1) also did not
+over random likely comes from skipping wrong answers, not from surprise. The clearest result was a failure: training
+on *every* attempt (the "upper bound") made all 3 seeds collapse to 0% between rounds 4 and 8, outputting runs of
+`+` signs instead of math. Plain RL training (Phase 1) also did not
 clearly help this 0.5B model, and with 3 seeds we can only see differences of roughly 5+ points.
 
-![Exam accuracy vs training attempts used](results/figures/phase3/accuracy_vs_examples.png)
+![Exam accuracy vs training attempts used](results/figures/phase3_primary/accuracy_vs_examples.png)
+
+*The three main rules. All five rules, including the collapse: `results/figures/phase3/accuracy_vs_examples.png`.*
 
 ## Why this question
 
@@ -51,7 +55,8 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
 | Phase 3, round 10, **delight** (seeds 48.7 / 46.3 / 49.3) | 48.1% |
 | Phase 3, round 10, **highest-grade** (seeds 47.7 / 47.0 / 45.7) | 46.8% |
 | Phase 3, round 10, **random** (seeds 45.3 / 35.0 / 45.7) | 42.0% |
-| Phase 3, round 10, newest / upper bound (train on all) | ⟨running⟩ |
+| Phase 3, round 10, newest (seeds 43.3 / 44.0 / 46.3) | 44.6% |
+| Phase 3, round 10, upper bound: train on all 2,560 (seeds 0 / 0 / 0) | 0.0% (collapsed) |
 
 - **Phase 1:** +3.3 points over the base on average, but the 95% CI is −3.0 to +9.3 and one seed got worse,
   so plain training did not clearly help. Training reward rose and the model became more confident (surprisal fell), but greedy exam
@@ -63,6 +68,10 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
   delight − random = **+6.1** (−0.3 to +13.2; seeds +3.3 / +11.3 / +3.7) → no clear difference by our rule
   (the less cautious question-bootstrap CI, reported only, is +2.6 to +9.6). Full tables incl. easy/medium/hard:
   `results/figures/phase3/phase3_summary.md`.
+- **Train-on-everything collapsed.** Exam at round 4: 48.7 / 45.0 / 26.3%; by round 8: 0% on all 3 seeds, every
+  answer a run of `+` signs. Same failure as the 4-pass pilot. Our guess (not tested): the plain loss pushes down
+  wrong answers with no clipping or KL anchor, and enough of those pushes break the model's output format. Choosing
+  *which* attempts to learn from mattered more than *how many*.
 
 ## What this does not show
 

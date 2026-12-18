@@ -335,3 +335,8 @@ memory allows.
   - delight − random = +6.1, 97.5% CI −0.3 to +13.2, seeds agree → no clear difference (question-bootstrap +2.6 to +9.6, reported only).
   - Verdict: DOES NOT SHIP vs either. Honest reading: surprisal adds nothing detectable over "correct answers only"; random training on wrong answers slowly hurts.
 - README filled with these numbers (also fixed 10%/26 → 20%/51). newest/upper still running.
+
+## 2026-12-18 03:45 — Phase 3 complete (15/15)
+- newest 44.6% (43.3/44.0/46.3). upper (train on all) 0.0% on all seeds: exam r4 48.7/45.0/26.3 → r8 0/0/0; outputs are runs of "+" (format 0%). Real collapse, not a grading bug (checked raw outputs). Same failure family as E4 pilot; hypothesis (untested): unclipped negative-advantage updates, no KL.
+- Primary verdicts unchanged (re-ran on all 15; identical tables). README final except Revanth's "Who did what" line.
+- Front-page chart = 3 primary rules only (`results/figures/phase3_primary/`), since the upper collapse squashes the axis; full 5-rule chart kept and linked. Claude decided (delegated).
