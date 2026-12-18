@@ -312,3 +312,12 @@ memory allows.
   the same examples makes it worse. Rules that pick mostly correct attempts (delight, highest_grade) avoid most of
   these, so Phase 3 may separate "picks correct answers" from "random", while delight vs highest_grade still tests
   whether surprise adds anything.
+
+## 2026-12-17 16:03 PST — Phase 3 sanity check + analysis tooling
+- First 2 Phase 3 runs (delight seeds 1, 2) finished ~55 min each. Check: budget 51 used (510 picks over 10 rounds),
+  delight picked only correct attempts (as predicted: shared baseline, 0/1 rewards), picks almost all from the
+  current round. Their exam numbers were seen while testing the tooling (round 10: 48.7%, 46.3%); nothing is
+  decided from them (all Phase 3 choices were fixed before launch).
+- `src/stats.py`: `two_level_primary` option (Amendment 2: two-level CI decides when seed SD > 1.5);
+  `scripts/make_figures.py`: `--two-level-primary`, `--round0-base` (Amendment 8: base exam as round 0).
+  2 new tests; 144 pass. Dry run on copied runs OK. Claude decided (delegated).

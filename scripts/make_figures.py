@@ -33,10 +33,12 @@ import numpy as np  # noqa: E402
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PROJECT, "src"))
 
+from common import read_jsonl  # noqa: E402
 from stats import (  # noqa: E402
     SLICE_ORDER,
     clear_difference,
     describe_difference,
+    difficulty_slice,
     exam_slices,
     load_runs,
     mean_ci_over_seeds,
@@ -156,7 +158,7 @@ def pts(x):
     return f"{100 * x:+.1f}"
 
 
-DIFF_HEADER = ("| Difference | Primary CI | Two-level CI (secondary) | Per seed | Seeds agree? | Verdict |")
+DIFF_HEADER = ("| Difference | Primary CI | Other CI (reported only) | Per seed | Seeds agree? | Verdict |")
 DIFF_RULE = "|---:|---|---|---|---|---|"
 
 
@@ -170,12 +172,19 @@ def diff_cells(result):
             f"{agree} | {verdict} |")
 
 
-def rule_explanation(ci, n_boot):
+def rule_explanation(ci, n_boot, two_level_primary=False):
     level = f"{100 * ci:g}%"
+    qb = (f"bootstrap over the exam questions of the per-question difference averaged over seeds "
+          f"({n_boot} resamples)")
+    tl = "resamples seeds and questions (cautious: tends to be too wide)"
+    if two_level_primary:
+        first = (f"**Primary CI ({level}): two-level bootstrap**, {tl}. Primary because the seed SD was above "
+                 f"1.5 points (Amendment 2). **Other CI ({level}, reported only):** question bootstrap, {qb}.")
+    else:
+        first = (f"**Primary CI ({level}):** question bootstrap, {qb}. "
+                 f"**Other CI ({level}, reported only):** two-level bootstrap, {tl}.")
     return [f"Difference = condition minus reference, in percentage points of strict exam accuracy.",
-            f"**Primary CI ({level}):** bootstrap over the exam questions of the per-question difference "
-            f"averaged over seeds ({n_boot} resamples). "
-            f"**Two-level CI ({level}, secondary):** resamples seeds and questions; known to be too wide.",
+            first,
             "Pre-registered rule (Amendment 1): a difference counts only if the primary CI excludes 0 "
             "**and** every seed's difference has the same sign."]
 
@@ -235,7 +244,7 @@ def phase_1_2(df, reference, out_dir, n_boot):
 # ---------------------------------------------------------------------------
 # Phase 3
 # ---------------------------------------------------------------------------
-def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir):
+def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir, two_level_primary=False):
     per_seed = per_seed_accuracy(df)
     if per_seed["examples_used"].isna().any():
         missing = per_seed[per_seed["examples_used"].isna()][["condition", "seed", "step_or_round"]]
@@ -309,11 +318,12 @@ def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir):
     # Bonferroni: with 2 primary comparisons each uses a 97.5% CI (pre-registration, Amendment 1).
     ci = 1 - 0.05 / len(ship_against)
     lines += [f"## Primary comparisons ({len(ship_against)} of them, so each uses a {100 * ci:g}% CI)", ""]
-    lines += rule_explanation(ci, n_boot) + [""]
+    lines += rule_explanation(ci, n_boot, two_level_primary) + [""]
     for reference in ship_against:
         a, b, seeds, indices = paired_arrays(df, reference, candidate, final_round)
         slices = [slice_of[i] for i in indices]
-        v = ship_verdict(a, b, slices, n_boot=n_boot, ci=ci, name_a=reference, name_b=candidate)
+        v = ship_verdict(a, b, slices, n_boot=n_boot, ci=ci, name_a=reference, name_b=candidate,
+                         two_level_primary=two_level_primary)
         lines += [f"### {candidate} vs {reference} (round {final_round})", "",
                   "| Slice | Questions " + DIFF_HEADER,
                   "|---|---:" + DIFF_RULE]
@@ -333,6 +343,43 @@ def write_markdown(path, lines):
 
 
 # ---------------------------------------------------------------------------
+def add_round0_from_base(df, base_path):
+    """Amendment 8: Phase 3 skipped the round-0 exam because round 0 is the untouched base model and the
+    evaluation is deterministic (Phase 1 step 0 matched the base 300/300 for every seed). Copy the base
+    model's graded exam answers in as round 0 (examples used = 0) for every run that lacks it."""
+    import pandas as pd
+    base = pd.DataFrame(read_jsonl(base_path)).drop_duplicates("index", keep="last")
+    keep = [c for c in ("index", "strict_correct", "format_ok", "lenient_correct") if c in base.columns]
+    if "slice" in df.columns and "gold_answer_text" in base.columns:
+        base["slice"] = base["gold_answer_text"].map(difficulty_slice)
+        keep.append("slice")
+    base = base[keep]
+    for c in ("strict_correct", "format_ok", "lenient_correct"):
+        if c in base.columns:
+            base[c] = base[c].astype(float)
+    new = []
+    runs = df[df["kind"] == "round"][["condition", "seed", "run_dir"]].drop_duplicates()
+    for _, run in runs.iterrows():
+        have = df[(df.run_dir == run.run_dir) & (df.step_or_round == 0)]
+        if not have.empty:
+            continue
+        exam_ids = set(df[df.run_dir == run.run_dir]["index"])
+        part = base[base["index"].isin(exam_ids)].copy()
+        if len(part) != len(exam_ids):
+            raise ValueError(f"base file does not cover the exam questions of {run.run_dir}")
+        part.insert(0, "condition", run.condition)
+        part.insert(1, "seed", run.seed)
+        part.insert(2, "run_dir", run.run_dir)
+        part.insert(3, "kind", "round")
+        part.insert(4, "step_or_round", 0)
+        part.insert(5, "examples_used", 0)
+        new.append(part)
+    if new:
+        print(f"Round 0 = base model ({base_path}) for {len(new)} runs (Amendment 8)")
+        df = pd.concat([df] + new, ignore_index=True)
+    return df
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", required=True, help='glob of run folders, in quotes, e.g. "runs/phase3/*"')
@@ -345,16 +392,24 @@ def main():
                         help="Phase 3/4: rules to compare the candidate with")
     parser.add_argument("--n-boot", type=int, default=10000, help="bootstrap resamples (pre-registered: 10000)")
     parser.add_argument("--data-dir", default=os.path.join(PROJECT, "data"))
+    parser.add_argument("--two-level-primary", action="store_true",
+                        help="Amendment 2: make the two-level bootstrap the deciding CI (seed SD > 1.5 points)")
+    parser.add_argument("--round0-base", default=None,
+                        help="Amendment 8: base-model exam file used as round 0 for every run that has no "
+                             "eval_round0.jsonl (e.g. results/phase0_mac_exam.jsonl)")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
     df = load_runs(args.runs)
+    if args.round0_base:
+        df = add_round0_from_base(df, args.round0_base)
     print(f"Loaded {len(df)} graded answers from {df['run_dir'].nunique()} runs; "
           f"conditions: {sorted(df['condition'].unique())}")
     if args.phase in ("1", "2"):
         phase_1_2(df, args.reference, args.out, args.n_boot)
     else:
-        phase_3(df, args.candidate, args.ship_against, args.out, args.n_boot, args.data_dir)
+        phase_3(df, args.candidate, args.ship_against, args.out, args.n_boot, args.data_dir,
+                args.two_level_primary)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ than simpler choices?
 ⟨TBD after Phase 3: one honest sentence on delight vs highest-grade and vs random at round 10, with the 97.5% CIs,
 and what it means. One sentence on the Phase 1 context. One sentence on the main limit.⟩
 
-![Exam accuracy vs training attempts used](results/figures/phase3_curves.png)
+![Exam accuracy vs training attempts used](results/figures/phase3/accuracy_vs_examples.png)
 
 ## Why this question
 

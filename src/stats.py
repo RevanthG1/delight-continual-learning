@@ -174,7 +174,7 @@ def paired_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
     }
 
 
-def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95):
+def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95, two_level_primary=False):
     """The amended pre-registered decision: is there a CLEAR difference between a and b?
 
     A difference counts only if BOTH:
@@ -190,6 +190,8 @@ def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95):
     """
     primary = question_bootstrap_diff(a, b, n_boot=n_boot, seed=seed, ci=ci)
     secondary = paired_bootstrap_diff(a, b, n_boot=n_boot, seed=seed, ci=ci)
+    if two_level_primary:   # Amendment 2: seed SD > 1.5 points -> the two-level CI decides
+        primary, secondary = secondary, primary
     per_seed = np.asarray(primary["per_seed"])
     one_seed = primary["n_seeds"] == 1
     level = f"{100 * ci:g}%"
@@ -215,7 +217,8 @@ def describe_difference(result, name_a="A", name_b="B"):
     seeds = ", ".join(f"{100 * v:+.1f}" for v in p["per_seed"])
     return (f"{verdict} ({result['reason']}): {100 * p['diff']:+.1f} points, "
             f"{level} CI {100 * p['ci_low']:+.1f} to {100 * p['ci_high']:+.1f} "
-            f"(cautious two-level CI {100 * s['ci_low']:+.1f} to {100 * s['ci_high']:+.1f}); "
+            f"({'question-bootstrap' if 'two-level' in p['method'] else 'cautious two-level'} CI "
+            f"{100 * s['ci_low']:+.1f} to {100 * s['ci_high']:+.1f}); "
             f"per seed: {seeds}")
 
 # ---------------------------------------------------------------------------
@@ -311,7 +314,7 @@ def exam_slices(data_dir):
 # 4. The ship rule
 # ---------------------------------------------------------------------------
 def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
-                 name_a="reference", name_b="delight"):
+                 name_a="reference", name_b="delight", two_level_primary=False):
     """Apply the pre-registered ship rule (as amended) to condition b (delight) vs a (reference).
 
     a, b   : (n_seeds, n_questions) arrays of 0/1, paired as in question_bootstrap_diff.
@@ -337,13 +340,14 @@ def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
     if len(slices) != b.shape[1]:
         raise ValueError("slices must have one label per question column")
 
-    overall = clear_difference(a, b, n_boot=n_boot, seed=seed, ci=ci)
+    overall = clear_difference(a, b, n_boot=n_boot, seed=seed, ci=ci, two_level_primary=two_level_primary)
     by_slice = {}
     for label in SLICE_ORDER + sorted(set(slices) - set(SLICE_ORDER)):
         columns = np.where(slices == label)[0]
         if len(columns) == 0:
             continue
-        result = clear_difference(a[:, columns], b[:, columns], n_boot=n_boot, seed=seed, ci=ci)
+        result = clear_difference(a[:, columns], b[:, columns], n_boot=n_boot, seed=seed, ci=ci,
+                                  two_level_primary=two_level_primary)
         result["clearly_worse"] = result["direction"] == "worse"
         by_slice[label] = result
 

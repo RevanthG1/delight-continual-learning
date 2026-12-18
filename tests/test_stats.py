@@ -319,3 +319,26 @@ class TestLoader(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TwoLevelPrimaryTest(unittest.TestCase):
+    """Amendment 2: with two_level_primary=True the two-level CI decides and is reported as primary."""
+
+    def test_swaps_primary_and_secondary(self):
+        rng = np.random.default_rng(0)
+        a = (rng.random((3, 300)) < 0.5).astype(float)
+        b = (rng.random((3, 300)) < 0.6).astype(float)
+        normal = clear_difference(a, b, n_boot=300)
+        swapped = clear_difference(a, b, n_boot=300, two_level_primary=True)
+        self.assertIn("two-level", swapped["primary"]["method"])
+        self.assertIn("question", swapped["secondary"]["method"])
+        self.assertEqual(normal["primary"]["ci_low"], swapped["secondary"]["ci_low"])
+        self.assertEqual(normal["secondary"]["ci_high"], swapped["primary"]["ci_high"])
+
+    def test_ship_verdict_passes_flag(self):
+        rng = np.random.default_rng(1)
+        a = (rng.random((3, 300)) < 0.5).astype(float)
+        slices = ["easy"] * 100 + ["medium"] * 100 + ["hard"] * 100
+        v = ship_verdict(a, a.copy(), slices, n_boot=200, two_level_primary=True)
+        self.assertIn("two-level", v["overall"]["primary"]["method"])
+        self.assertIn("two-level", v["by_slice"]["easy"]["primary"]["method"])
