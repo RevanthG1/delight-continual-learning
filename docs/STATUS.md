@@ -1,6 +1,6 @@
 # STATUS (live): the single source of truth when resuming. Read all of it.
 
-Last heartbeat: 2026-12-17 16:01 PST — active chat (watcher running; see Next steps).
+Last heartbeat: 2026-12-18 03:50 PST — active chat. All model jobs finished; nothing running.
 (The active chat runs `scripts/watch_next.sh` in the background: it refreshes the line above every 20 min and exits on
 seed 3 step 150, a failed lane/Traceback, or new auto_phase3 activity. A new chat after a handoff: restart it.)
 State at handoff: seed 3 step 53/150 (exam 43.0% at step 50); random_E4 round 8/10 (collapsed, reward 0.000);
@@ -54,7 +54,7 @@ Target: Phase 3 done by ~10:00 12/18; submission package (short write-up, figure
    Watcher wakes on the first Phase 3 DONE: sanity-check picks.jsonl/metrics (budget 51 used, delight picks mostly correct).
 3. While Phase 3 runs: Phase 1 figure (`scripts/make_figures.py --phase 1`); README landing page (drafted); teach Revanth the project in plain English (they must be able to explain it themselves).
 4. Phase 5 audit once `runs/phase3/delight/seed1/picks.jsonl` is complete (Claude first pass, Revanth decides).
-5. Phase 3 done → run (tested 16:30 on copies):
+5. DONE 03:45 12/18: Phase 3 15/15 analysed; README filled (see LOG). Command used (tested 16:30 on copies):
    `.venv/bin/python scripts/make_figures.py --phase 3 --runs "runs/phase3/*/seed*" --candidate delight_b51 --ship-against highest_grade_b51 random_b51 --two-level-primary --round0-base results/phase0_mac_exam.jsonl --out results/figures/phase3`
    (conditions are named <rule>_b51; newest_b51/upper_b51 are reported in the table, not primary) → fill the write-up → Revanth reviews and submits (they do all submitting).
 6. Only if time remains: resume Phase 1 seed 1 to 300 (same command as before; it resumes from step 220).
