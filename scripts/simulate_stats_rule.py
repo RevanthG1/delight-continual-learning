@@ -1,3 +1,4 @@
+# Simulates experiments to check how often the statistics rule gives false positives.
 import sys, numpy as np
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
@@ -6,14 +7,17 @@ from stats import question_bootstrap_diff, paired_bootstrap_diff
 S, Q, TAU = 3, 300, 0.5
 N_SIM = int(sys.argv[1]) if len(sys.argv) > 1 else 600
 N_BOOT = 1000
+# Logistic function.
 sig = lambda x: 1 / (1 + np.exp(-x))
 
+# Returns the true mean difference in accuracy for a given shift beta, from a big sample.
 def truth(beta, sigma_seed, rng, n=400_000):
     al = rng.normal(0, 1.5, n)
     pa = sig(al + rng.normal(0, sigma_seed, n) + rng.normal(0, TAU, n))
     pb = sig(al + beta + rng.normal(0, sigma_seed, n) + rng.normal(0, TAU, n))
     return (pb - pa).mean()
 
+# Finds by bisection the shift beta that gives a target true accuracy difference.
 def beta_for(target, sigma_seed):
     if target == 0: return 0.0
     lo, hi = 0.0, 1.0
@@ -22,12 +26,15 @@ def beta_for(target, sigma_seed):
         (lo, hi) = (mid, hi) if truth(mid, sigma_seed, np.random.default_rng(1)) < target else (lo, mid)
     return (lo + hi) / 2
 
+# Returns the spread, in points, of accuracy across seeds for a given seed shift.
 def seed_sd_points(sigma_seed, rng, n=200_000):
     al = rng.normal(0, 1.5, n); e = rng.normal(0, TAU, n)
     accs = [sig(al + rng.normal(0, sigma_seed) + e).mean() for _ in range(200)]
     return 100 * np.std(accs)
 
+# Simulates graded answers for two conditions over several seeds and questions.
 def simulate(beta, sigma_seed, rng):
+    # Simulates one condition's right/wrong answers with a per-seed shift.
     al = rng.normal(0, 1.5, Q)
     def run(b):
         shift = rng.normal(0, sigma_seed, (S, 1))
@@ -37,6 +44,7 @@ def simulate(beta, sigma_seed, rng):
 
 print(f"3 seeds x 300 questions, tau={TAU}, {N_SIM} simulations per cell, {N_BOOT} bootstrap resamples\n")
 print("seed-shift  seedSD  true   | Q-boot 95% cov | 2-level 95% cov | rule@95%: better / worse | rule@97.5%: better / worse")
+# For each seed shift and true effect size, simulate many experiments and report results.
 for sigma_seed in (0.0, 0.05, 0.1, 0.2, 0.4):
     sd = seed_sd_points(sigma_seed, np.random.default_rng(2))
     for target in (0.0, 0.03, 0.05):
@@ -44,15 +52,18 @@ for sigma_seed in (0.0, 0.05, 0.1, 0.2, 0.4):
         tr = truth(beta, sigma_seed, np.random.default_rng(3))
         rng = np.random.default_rng(100)
         cq = c2 = b95 = w95 = b975 = w975 = 0
+        # Simulate one experiment, then test the CIs and the rule on it.
         for k in range(N_SIM):
             a, b = simulate(beta, sigma_seed, rng)
             r = question_bootstrap_diff(a, b, n_boot=N_BOOT, seed=k, ci=0.95)
             r2 = question_bootstrap_diff(a, b, n_boot=N_BOOT, seed=k, ci=0.975)
             ps = np.array(r["per_seed"])
+            # Count how often the CI covers the true difference.
             cq += r["ci_low"] <= tr <= r["ci_high"]
             if k < N_SIM // 3:
                 t = paired_bootstrap_diff(a, b, n_boot=N_BOOT, seed=k)
                 c2 += t["ci_low"] <= tr <= t["ci_high"]
+            # Count how often the rule calls the difference better or worse.
             b95 += r["ci_low"] > 0 and (ps > 0).all();  w95 += r["ci_high"] < 0 and (ps < 0).all()
             b975 += r2["ci_low"] > 0 and (ps > 0).all(); w975 += r2["ci_high"] < 0 and (ps < 0).all()
         n = N_SIM

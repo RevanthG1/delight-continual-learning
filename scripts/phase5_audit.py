@@ -1,3 +1,4 @@
+# Lists the top delight-picked attempts with their answers for a human to inspect.
 import csv
 import json
 import os
@@ -13,22 +14,27 @@ OUT_MD = os.path.join(PROJECT_DIR, "results", "phase5_audit.md")
 LABELS = ["claude_label", "claude_note", "revanth_label", "revanth_note"]
 
 
+# Reads a JSONL file into a list of dicts.
 def read_jsonl(path):
     with open(path) as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
+# Writes the 20 highest-delight picks to a CSV and a markdown file for inspection.
 def main():
     picks = read_jsonl(os.path.join(RUN, "picks.jsonl"))
     attempts = {a["id"]: a for a in read_jsonl(os.path.join(RUN, "attempts.jsonl"))}
+    # Take the 20 picks with the highest delight.
     top = sorted(picks, key=lambda p: p["chi"], reverse=True)[:20]
     train = rl.load_gsm8k("train")
 
+    # Keep any labels already filled in from an earlier run.
     old = {}
     if os.path.exists(OUT_CSV):
         with open(OUT_CSV) as f:
             old = {r["id"]: r for r in csv.DictReader(f)}
 
+    # Build one row per pick with its scores, question, reference answer and model answer.
     rows = []
     for rank, p in enumerate(top, 1):
         a = attempts[p["id"]]
@@ -43,11 +49,13 @@ def main():
             row[k] = old.get(p["id"], {}).get(k, "")
         rows.append(row)
 
+    # Write the rows to the CSV.
     with open(OUT_CSV, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
 
+    # Write the same rows as a readable markdown file.
     with open(OUT_MD, "w") as f:
         f.write("# Phase 5 audit: the 20 highest-delight picks (Phase 3, delight, seed 1)\n\n")
         f.write("Labels: breakthrough / lucky (right answer, wrong reasoning) / grader_error. "

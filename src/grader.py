@@ -1,3 +1,4 @@
+# Grades GSM8K answers by comparing the model's final number to the gold answer.
 import math
 import re
 from typing import Optional
@@ -10,6 +11,7 @@ _HEDGE_WORDS = {"or", "and", "to", "plus", "minus", "times", "approximately",
                 "about", "roughly", "between"}
 
 
+# Reads the numeric gold answer after the '####' marker.
 def parse_gold(answer_text: str) -> float:
     if "####" not in answer_text:
         raise ValueError("Gold answer has no '####' marker: %r" % answer_text[-80:])
@@ -20,6 +22,7 @@ def parse_gold(answer_text: str) -> float:
     return value
 
 
+# Returns the contents of the last \boxed{...} in the text, or None.
 def extract_boxed(text: str) -> Optional[str]:
     if not text:
         return None
@@ -46,6 +49,7 @@ def extract_boxed(text: str) -> Optional[str]:
     return None
 
 
+# Strips LaTeX text wrappers like \text{...} but keeps what is inside them.
 def _unwrap_text_commands(s: str) -> str:
     pattern = re.compile(r"\\(?:text|textbf|textrm|mathrm|mathbf|mbox|textit)\s*\{")
     while True:
@@ -68,6 +72,7 @@ def _unwrap_text_commands(s: str) -> str:
         s = s[:m.start()] + " " + inner + " " + s[end + 1:]
 
 
+# Converts a number string (plain or a/b fraction) to a float.
 def _to_float(number_text: str) -> Optional[float]:
     if "/" in number_text:
         top, bottom = number_text.split("/")
@@ -78,6 +83,7 @@ def _to_float(number_text: str) -> Optional[float]:
     return float(number_text)
 
 
+# Cleans an answer string (units, commas, $, %, fractions) and parses it as a number.
 def normalize_number(s: Optional[str]) -> Optional[float]:
     if s is None:
         return None
@@ -143,6 +149,7 @@ _ANY_NUMBER = re.compile(
 )
 
 
+# Returns the last number that appears anywhere in the text, or None.
 def last_number_in_text(text: str) -> Optional[float]:
     if not text:
         return None
@@ -152,12 +159,14 @@ def last_number_in_text(text: str) -> Optional[float]:
     return float(matches[-1].replace(",", ""))
 
 
+# Checks whether two numbers match within a small tolerance.
 def numbers_equal(a: Optional[float], b: Optional[float]) -> bool:
     if a is None or b is None:
         return False
     return math.isclose(a, b, rel_tol=0.0, abs_tol=TOLERANCE)
 
 
+# Grades one answer: strict uses the boxed answer, lenient uses the last number.
 def grade(model_output: str, gold_answer_text: str) -> dict:
     gold = parse_gold(gold_answer_text)
 

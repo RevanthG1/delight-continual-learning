@@ -1,3 +1,4 @@
+# Tests the streaming experiment: pick rules, helpers, and full tiny training runs.
 import glob
 import json
 import math
@@ -27,10 +28,12 @@ EVAL_ROWS = [{"index": 1000 + k, "question": f"What is {k} plus {k}?", "answer":
              for k in range(3)]
 
 
+# Gives a fixed fake 0 or 1 reward based on the text, so tests do not need the real grader.
 def fake_reward(text, gold):
     return float(zlib.crc32(text.encode()) % 2), {"format_ok": False}
 
 
+# Builds the command line arguments for a tiny test run.
 def make_args(out, rule="random", **kw):
     argv = ["--rule", rule, "--seed", str(kw.pop("seed", 1)), "--lr", str(kw.pop("lr", 1e-2)), "--out", out,
             "--rounds", str(kw.pop("rounds", 2)), "--round_size", str(kw.pop("round_size", 6)),
@@ -42,6 +45,7 @@ def make_args(out, rule="random", **kw):
     return stream.parse_args(argv)
 
 
+# Runs the streaming experiment on the tiny model with fake data.
 def run_tiny(args, **kw):
     return stream.run(args, model=tiny_model(seed=0), tok=TOK, train_rows=TRAIN_ROWS, test_questions=set(),
                       eval_rows=EVAL_ROWS, reward_fn=fake_reward, **kw)
@@ -51,7 +55,9 @@ def read(out, name):
     return common.read_jsonl(os.path.join(out, f"{name}.jsonl"))
 
 
+# Checks the small helper functions in the streaming code.
 class TestHelpers(unittest.TestCase):
+    # Minibatches should add up to the total and differ in size by at most one.
     def test_minibatch_sizes(self):
         self.assertEqual(stream.minibatch_sizes(26), [9, 9, 8])
         self.assertEqual(stream.minibatch_sizes(256), [8] * 32)
@@ -63,12 +69,14 @@ class TestHelpers(unittest.TestCase):
             self.assertEqual(sum(sizes), n)
             self.assertLessEqual(max(sizes) - min(sizes), 1)
 
+    # Derived seeds should be repeatable and different for each input.
     def test_derived_seed_stable_and_distinct(self):
         self.assertEqual(stream.derived_seed(1, 2, "pick"), stream.derived_seed(1, 2, "pick"))
         seeds = {stream.derived_seed(s, r, p) for s in (1, 2, 3) for r in range(11) for p in ("sample", "pick", "noise")}
         self.assertEqual(len(seeds), 3 * 11 * 3)
         self.assertLess(stream.derived_seed(1, 1, "x"), 2 ** 32)
 
+    # Checks how the condition name is built from the settings.
     def test_condition_names(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(make_args(d, "delight", budget=26).condition, "delight")
@@ -86,6 +94,7 @@ class TestHelpers(unittest.TestCase):
                 make_args(d, "random", surprisal_source="recomputed")
             self.assertIsNone(make_args(d).eval_limit)
 
+    # Checks the truncated importance sampling weight and its cap at 2.
     def test_tis_weight(self):
         w, ratio = stream.tis_weight([-1.0, -1.0], [-2.0, -1.0])
         self.assertAlmostEqual(ratio, math.exp(0.5))
@@ -103,6 +112,7 @@ class TestHelpers(unittest.TestCase):
         self.assertIsNone(stream.pearson([1, 1], [2, 3]))
 
 
+# Builds a fake pool of attempts from (round, reward, surprisal) tuples.
 def make_pool(spec):
     attempts = {}
     for k, (rnd, r, s) in enumerate(spec):
@@ -112,6 +122,7 @@ def make_pool(spec):
     return attempts, list(attempts.values())
 
 
+# Scores each attempt using the running mean reward as the baseline.
 def running_mean_scores(attempts, pool):
     b = stream.running_mean_baseline(attempts, list(attempts))
     out = {}
@@ -121,7 +132,9 @@ def running_mean_scores(attempts, pool):
     return out
 
 
+# Checks which attempts each pick rule chooses.
 class TestPickRules(unittest.TestCase):
+    # Delight should favor attempts that are both correct and surprising.
     def test_delight_prefers_correct_and_surprising(self):
         spec = [(1, 1, 0.2), (1, 1, 2.0), (1, 1, 0.9), (1, 0, 5.0), (1, 0, 0.1), (1, 0, 3.0), (1, 0, 1.0), (1, 0, 0.5)]
         attempts, pool = make_pool(spec)
@@ -130,6 +143,7 @@ class TestPickRules(unittest.TestCase):
         self.assertEqual(picked, ["s1_r1_q1", "s1_r1_q2"])
         self.assertFalse(info["chi_floor_bound"])
 
+    # Delight should only consider attempts with positive chi.
     def test_delight_only_positive_chi(self):
         attempts, pool = make_pool([(1, 1, 1.0), (1, 0, 9.0), (1, 0, 0.5), (1, 0, 2.0)])
         scores = running_mean_scores(attempts, pool)
@@ -142,6 +156,7 @@ class TestPickRules(unittest.TestCase):
         self.assertEqual(picked, [])
         self.assertTrue(info["chi_floor_bound"])
 
+    # On a set of correct attempts, top_u and highest_grade should choose only correct ones.
     def test_top_u_matches_highest_grade_on_correct_set(self):
         for n_correct in (2, 7):
             spec = [(1, 1 if k < n_correct else 0, 0.1 * (k + 1)) for k in range(12)]
@@ -169,6 +184,7 @@ class TestPickRules(unittest.TestCase):
         picked, _, _ = stream.pick("top_u", pool, scores, 2, 1, random.Random(0))
         self.assertEqual(picked, ["s1_r1_q2", "s1_r1_q0"])
 
+    # Equal scores should be broken randomly, but the same seed gives the same picks.
     def test_top_abs_u_ties_random_but_reproducible(self):
         attempts, pool = make_pool([(1, 1, 1.0)] * 10)
         scores = {a["id"]: {"U": 0.5, "chi": 0.5} for a in pool}
@@ -178,6 +194,7 @@ class TestPickRules(unittest.TestCase):
         others = {tuple(stream.pick("top_abs_u", pool, scores, 3, 1, random.Random(s))[0]) for s in range(10)}
         self.assertGreater(len(others), 1)
 
+    # Newest should take attempts from the latest round first.
     def test_newest(self):
         spec = [(1, 0, 1.0)] * 4 + [(2, 0, 1.0)] * 3 + [(3, 1, 1.0)] * 2
         attempts, pool = make_pool(spec)
@@ -197,6 +214,7 @@ class TestPickRules(unittest.TestCase):
         self.assertNotEqual(a, c)
         self.assertEqual(len(set(a)), 5)
 
+    # Upper should pick the current round's attempts, and lower should pick none.
     def test_upper_and_lower(self):
         attempts, pool = make_pool([(1, 0, 1.0)] * 3 + [(2, 1, 1.0)] * 5)
         scores = running_mean_scores(attempts, pool)
@@ -204,6 +222,7 @@ class TestPickRules(unittest.TestCase):
         self.assertEqual(picked, [a["id"] for a in pool if a["round"] == 2])
         self.assertEqual(stream.pick("lower", pool, scores, 2, 2, random.Random(0))[0], [])
 
+    # Highest grade should take all correct attempts, then fill the rest from others.
     def test_highest_grade_fills_with_others(self):
         attempts, pool = make_pool([(1, 1, 1.0)] * 2 + [(1, 0, 1.0)] * 6)
         picked, _, _ = stream.pick("highest_grade", pool, running_mean_scores(attempts, pool), 5, 1, random.Random(0))
@@ -211,6 +230,7 @@ class TestPickRules(unittest.TestCase):
         self.assertEqual(sum(attempts[i]["train_reward"] for i in picked), 2)
 
 
+# Checks the nearest neighbor baseline.
 class TestKnnBaseline(unittest.TestCase):
     def test_neighbours_exclude_self_and_use_k_nearest(self):
         attempts, _ = make_pool([(1, 1, 1), (1, 1, 1), (1, 0, 1), (1, 0, 1), (1, 0, 1)])
@@ -231,10 +251,12 @@ STRIP = {"sample_seconds", "generate_seconds", "stored_logprob_seconds", "score_
          "eval_seconds", "recompute_seconds"}
 
 
+# Drops the timing fields so runs can be compared exactly.
 def strip_timing(rows):
     return [{k: v for k, v in r.items() if k not in STRIP} for r in rows]
 
 
+# Checks full tiny runs end to end (skipped if the tokenizer is not cached).
 @unittest.skipIf(TOK is None, "Qwen tokenizer not in the Hugging Face cache")
 class TestRuns(unittest.TestCase):
     def setUp(self):
@@ -247,6 +269,7 @@ class TestRuns(unittest.TestCase):
     def out(self, name):
         return os.path.join(self.d, name)
 
+    # Round 1 attempts should be identical across rules, and change with the seed.
     def test_same_round1_attempts_for_every_rule(self):
         firsts = {}
         for rule in ("delight", "random", "upper", "newest", "top_u"):
@@ -266,6 +289,7 @@ class TestRuns(unittest.TestCase):
         run_tiny(make_args(o, "random", rounds=1, seed=2))
         self.assertNotEqual([a["question_idx"] for a in read(o, "attempts")], [x[0] for x in ref])
 
+    # Checks that no attempt is trained on twice and the examples used count is right.
     def test_no_double_training_and_examples_used(self):
         o = self.out("random")
         run_tiny(make_args(o, "random", rounds=3, round_size=30, budget=26, max_new_tokens=3))
@@ -289,6 +313,7 @@ class TestRuns(unittest.TestCase):
         self.assertEqual(read(o, "attempts"), [])
         self.assertEqual([r["train_examples_used"] for r in read(o, "metrics")], [0, 0, 0])
 
+    # A pick that reuses an already trained attempt should trigger an error.
     def test_double_training_is_caught(self):
         o = self.out("cheat")
         args = make_args(o, "random", rounds=2)
@@ -303,6 +328,7 @@ class TestRuns(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 run_tiny(args)
 
+    # Reward noise should flip only the training reward, not the true reward.
     def test_reward_noise_flips_training_reward_only(self):
         clean, noisy, half = self.out("clean"), self.out("noisy"), self.out("half")
         run_tiny(make_args(clean, "random", rounds=1, round_size=20))
@@ -320,6 +346,7 @@ class TestRuns(unittest.TestCase):
         m = [r for r in read(half, "metrics") if r["round"] == 1][0]
         self.assertEqual(m["n_noise_flips_round"], sum(flips))
 
+    # Checks that the importance weights are recorded and capped.
     def test_tis_weights(self):
         o = self.out("tis")
         run_tiny(make_args(o, "random", rounds=2, round_size=20, budget=16, is_weight="tis", lr=5e-2))
@@ -335,6 +362,7 @@ class TestRuns(unittest.TestCase):
         w = [min(r, 2.0) for r in ratios]
         self.assertTrue(all(x <= 2.0 for x in w))
 
+    # Checks the logprob diagnostics when surprisal is recomputed.
     def test_recomputed_surprisal_diagnostics(self):
         o = self.out("rc")
         run_tiny(make_args(o, "delight", rounds=2, round_size=12, surprisal_source="recomputed", lr=5e-2))
@@ -350,6 +378,7 @@ class TestRuns(unittest.TestCase):
             self.assertGreater(p["chi"], 0)
             self.assertAlmostEqual(p["chi"], p["U"] * p["surprisal_recomputed"])
 
+    # A run that is stopped and resumed should match one that runs straight through.
     def test_resume_equals_uninterrupted(self):
         kw = dict(rounds=2, round_size=8, budget=3, baseline="knn", surprisal_source="recomputed",
                   is_weight="tis", reward_noise=0.3, epochs=2, eval_rounds="0,2")
@@ -370,12 +399,14 @@ class TestRuns(unittest.TestCase):
         ea = [r["output"] for r in read(a, "eval_round2")]
         self.assertEqual(ea, [r["output"] for r in read(b, "eval_round2")])
 
+    # Changing settings on an existing output folder should be refused.
     def test_settings_guard(self):
         o = self.out("guard")
         run_tiny(make_args(o, "random", rounds=1))
         with self.assertRaises(SystemExit):
             run_tiny(make_args(o, "random", rounds=1, lr=1e-3))
 
+    # Test questions showing up in the training stream should trigger an error.
     def test_test_split_leak_is_caught(self):
         o = self.out("leak")
         args = make_args(o, "random", rounds=1)
@@ -385,6 +416,7 @@ class TestRuns(unittest.TestCase):
             stream.run(args, model=tiny_model(0), tok=TOK, train_rows=TRAIN_ROWS, test_questions=leak,
                        eval_rows=EVAL_ROWS, reward_fn=fake_reward)
 
+    # Question embeddings should come from the base model with LoRA switched off.
     def test_question_embeddings_use_frozen_base(self):
         model = tiny_model(seed=0)
         qs = [TRAIN_ROWS[0]["question"], "Short?", TRAIN_ROWS[5]["question"]]
@@ -399,6 +431,7 @@ class TestRuns(unittest.TestCase):
             h = rl._causal_lm(model).model(input_ids=ids).last_hidden_state[0].mean(0)
         self.assertTrue(torch.allclose(got[0], h, atol=1e-5))
 
+    # Makes two attempts whose stored logprobs are shifted by the given offsets.
     def _two_attempts(self, model, offsets):
         prompts = [common.build_prompt(TOK, TRAIN_ROWS[0]["question"]), common.build_prompt(TOK, "Hi?")]
         comps = [[40, 1744, 220, 19, 13, 151645], [785, 4226, 151645]]
@@ -409,6 +442,7 @@ class TestRuns(unittest.TestCase):
                                  "sample_logprobs": [x - off for x in lp.tolist()]}
         return attempts, prompts, comps, cur
 
+    # Checks that the importance weights come from the stored sampling logprobs.
     def test_tis_weights_use_stored_logprobs_in_training(self):
         model = tiny_model(seed=3)
         attempts, *_ = self._two_attempts(model, [0.5, 1.0])
@@ -428,6 +462,7 @@ class TestRuns(unittest.TestCase):
         self.assertEqual({round(w, 4) for w in captured[0]}, want)
         self.assertEqual({round(r, 4) for r in out["tis_raw_ratios"]}, {round(math.exp(0.5), 4), round(math.e, 4)})
 
+    # Checks that per-sequence weights give the same gradient as the hand formula.
     def test_train_step_seq_weights_match_hand_formula(self):
         model = tiny_model(seed=4)
         _, prompts, comps, _ = self._two_attempts(model, [0.0, 0.0])
@@ -449,6 +484,7 @@ class TestRuns(unittest.TestCase):
             if p.requires_grad:
                 self.assertTrue(torch.allclose(p.grad, captured[n], atol=1e-6, rtol=1e-4), n)
 
+    # Checks that the eval files can be read back by the stats loader.
     def test_eval_files_match_stats_loader(self):
         import stats
         r_out, l_out = self.out("random_ev"), self.out("lower_ev")

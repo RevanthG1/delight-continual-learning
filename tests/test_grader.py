@@ -1,3 +1,4 @@
+# Tests the answer grader: gold parsing, boxed extraction, number cleanup, and grading.
 import os
 import sys
 import unittest
@@ -15,10 +16,12 @@ from grader import (
 )
 
 
+# Builds a fake GSM8K-style solution that ends with the given final answer.
 def gold(n):
     return "Some worked steps here.\n#### %s" % n
 
 
+# Checks that the final answer after #### is read correctly from the gold solution.
 class TestParseGold(unittest.TestCase):
     def test_plain_integer(self):
         self.assertEqual(parse_gold(gold("18")), 18.0)
@@ -48,6 +51,7 @@ class TestParseGold(unittest.TestCase):
             parse_gold("no answer marker here 5")
 
 
+# Checks that the contents of the last \boxed{} are pulled out correctly.
 class TestExtractBoxed(unittest.TestCase):
     def test_simple(self):
         self.assertEqual(extract_boxed("so the answer is \\boxed{18}."), "18")
@@ -77,6 +81,7 @@ class TestExtractBoxed(unittest.TestCase):
         self.assertIsNone(extract_boxed(""))
 
 
+# Checks that answer strings turn into numbers, and odd ones are rejected.
 class TestNormalizeNumber(unittest.TestCase):
     def test_plain(self):
         self.assertEqual(normalize_number("18"), 18.0)
@@ -162,10 +167,12 @@ class TestNormalizeNumber(unittest.TestCase):
         self.assertIsNone(normalize_number(None))
 
 
+# Checks the lenient fallback that takes the last number in plain text.
 class TestLastNumber(unittest.TestCase):
     def test_last_number_with_commas(self):
         self.assertEqual(last_number_in_text("first 3, then $1,000.50 total"), 1000.5)
 
+    # A range like 3-4 should give 4, not -4.
     def test_range_not_negative(self):
         self.assertEqual(last_number_in_text("pages 3-4"), 4.0)
 
@@ -173,6 +180,7 @@ class TestLastNumber(unittest.TestCase):
         self.assertIsNone(last_number_in_text("no digits here"))
 
 
+# Checks the full grade: format, strict match, and lenient match.
 class TestGrade(unittest.TestCase):
     def test_correct(self):
         r = grade("Step 1... so \\boxed{72}.", gold("72"))
@@ -197,6 +205,7 @@ class TestGrade(unittest.TestCase):
         self.assertFalse(r["lenient_correct"])
         self.assertEqual(r["pred"], 71.0)
 
+    # No box means format fails and strict fails, but the lenient check can still pass.
     def test_missing_box_but_lenient_correct(self):
         r = grade("Adding up, the answer is 72.", gold("72"))
         self.assertFalse(r["format_ok"])

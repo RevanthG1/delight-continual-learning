@@ -1,3 +1,4 @@
+# Tests the shared helpers: prompt building, Wilson interval, and jsonl reading/writing.
 import os
 import sys
 import tempfile
@@ -10,6 +11,7 @@ if _SRC not in sys.path:
 from common import append_jsonl, build_messages, read_jsonl, wilson_interval
 
 
+# Checks that the prompt asks for step by step reasoning and a boxed answer.
 class TestPrompt(unittest.TestCase):
     def test_message_format(self):
         msgs = build_messages("What is 2+2?")
@@ -21,12 +23,14 @@ class TestPrompt(unittest.TestCase):
         )
 
 
+# Checks the Wilson confidence interval against a known value and at the edges.
 class TestWilson(unittest.TestCase):
     def test_known_value(self):
         low, high = wilson_interval(30, 100)
         self.assertAlmostEqual(low, 0.2189, places=3)
         self.assertAlmostEqual(high, 0.3958, places=3)
 
+    # Checks that 0 of 300 and 300 of 300 give bounds that stay inside 0 to 1.
     def test_edges_stay_in_range(self):
         low, high = wilson_interval(0, 300)
         self.assertAlmostEqual(low, 0.0, places=9)
@@ -36,7 +40,9 @@ class TestWilson(unittest.TestCase):
         self.assertAlmostEqual(high, 1.0, places=9)
 
 
+# Checks that jsonl files can be appended to and read back safely.
 class TestJsonl(unittest.TestCase):
+    # A half-written line from a crash should be skipped, not break later appends.
     def test_resume_after_damaged_line(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "r.jsonl")

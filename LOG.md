@@ -373,3 +373,4 @@ memory allows.
 - Revanth is no longer applying to Trajectory; project wrapped up.
 - Removed all comments and docstrings from the Python code (Revanth asked). stream.py's config "notes" no longer copies the docstring. 144 tests pass.
 - README "Who did what" rewritten in Revanth's voice.
+- 2026-12-19: Added short one-line comments to the Python code (Revanth asked): file purpose, one per function, a few at key steps. Code unchanged (syntax-tree check), 144 tests pass.

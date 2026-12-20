@@ -1,3 +1,4 @@
+# Tests the RL code: policy gradient loss, delight weights, advantages, and LoRA training.
 import math
 import os
 import sys
@@ -13,6 +14,7 @@ if _SRC not in sys.path:
 import rl
 
 
+# Loads the Qwen tokenizer from the local cache, or returns None if it is missing.
 def _try_load_tokenizer():
     try:
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -25,6 +27,7 @@ def _try_load_tokenizer():
 TOK = _try_load_tokenizer()
 
 
+# Builds a very small random Qwen model with LoRA so tests run fast.
 def tiny_model(seed=0):
     from transformers import Qwen2Config, Qwen2ForCausalLM
 
@@ -41,6 +44,7 @@ def tiny_model(seed=0):
     return model
 
 
+# Checks the policy gradient loss against hand-computed values.
 class TestPGLoss(unittest.TestCase):
     def test_hand_computed_value(self):
         lps = [torch.tensor([-1.0, -2.0]), torch.tensor([-0.5])]
@@ -73,7 +77,9 @@ class TestPGLoss(unittest.TestCase):
         self.assertTrue(torch.allclose(lp.grad, torch.tensor([-0.15, -0.35])))
 
 
+# Checks the delight weights that gate each token or sequence.
 class TestDelightGates(unittest.TestCase):
+    # Rare vs common tokens with good vs bad advantages should give four different gates.
     def test_four_cases(self):
         rare, common_ = torch.tensor([-20.0]), torch.tensor([-1e-4])
         good, bad = 1.0, -1.0
@@ -97,6 +103,7 @@ class TestDelightGates(unittest.TestCase):
         self.assertEqual(w.shape, (2,))
 
 
+# Checks the group-relative advantage calculation.
 class TestAdvantages(unittest.TestCase):
     def test_known_rewards(self):
         adv, frac_zero = rl.grpo_advantages([1, 0, 0, 0, 1, 1, 1, 1], group_size=4)
@@ -110,6 +117,7 @@ class TestAdvantages(unittest.TestCase):
         self.assertEqual(frac_zero, 1.0)
 
 
+# Checks the learning rate warmup schedule.
 class TestWarmup(unittest.TestCase):
     def test_schedule(self):
         lrs = [rl.warmup_lr(s, 6e-5, 5) for s in range(7)]
@@ -119,6 +127,7 @@ class TestWarmup(unittest.TestCase):
         self.assertEqual(lrs[6], 6e-5)
 
 
+# Checks the model code (sampling, logprobs, training step, checkpoints) on a tiny model.
 @unittest.skipIf(TOK is None, "Qwen tokenizer not in the Hugging Face cache")
 class TestWithTinyModel(unittest.TestCase):
     def setUp(self):
@@ -144,12 +153,14 @@ class TestWithTinyModel(unittest.TestCase):
             want = self._manual_logprobs(prompt, comp)
             self.assertTrue(torch.allclose(lp, want, atol=1e-5), (lp, want))
 
+    # The stop token is kept, padding after it is dropped, and no stop means truncated.
     def test_cut_at_stop_keeps_stop_token_drops_padding(self):
         stop = {151645, 151643}
         self.assertEqual(rl._cut_at_stop([5, 6, 151645, 151643, 151643], stop), ([5, 6, 151645], False))
         self.assertEqual(rl._cut_at_stop([5, 151643, 151643], stop), ([5, 151643], False))
         self.assertEqual(rl._cut_at_stop([5, 6, 7], stop), ([5, 6, 7], True))
 
+    # Checks that sampled outputs and their logprobs are internally consistent.
     def test_sample_outputs_consistent(self):
         torch.manual_seed(0)
         out = rl.sample(self.model, self.tok, self.prompts * 2, max_new_tokens=12, batch_size=4)
@@ -215,6 +226,7 @@ class TestWithTinyModel(unittest.TestCase):
             self.assertTrue(torch.allclose(g1[n], g2[n], atol=1e-6), n)
             self.assertTrue(torch.allclose(g1[n], g3[n], atol=1e-6), n)
 
+    # Runs one train step with a zero learning rate and returns the gradients it computed.
     def _train_step_grads(self, model, adv, loss_type, num_tokens=None):
         opt = torch.optim.SGD(rl.trainable_parameters(model), lr=0.0)
         captured = {}
@@ -230,6 +242,7 @@ class TestWithTinyModel(unittest.TestCase):
                       micro_batch_size=2, max_grad_norm=1e9, num_tokens=num_tokens)
         return captured
 
+    # Checks the train step gradient against a hand-written version of each loss.
     def test_train_step_gradient_matches_hand_formula(self):
         adv = [0.7, -1.3]
         n_tok = sum(len(c) for c in self.completions)
@@ -257,6 +270,7 @@ class TestWithTinyModel(unittest.TestCase):
                 if p.requires_grad:
                     self.assertTrue(torch.allclose(p.grad, got[n], atol=1e-6, rtol=1e-4), (loss_type, n))
 
+    # If every advantage is zero, the step is skipped and nothing changes.
     def test_all_zero_advantages_skip(self):
         model = tiny_model(seed=3)
         before = {n: p.detach().clone() for n, p in model.named_parameters()}
@@ -266,6 +280,7 @@ class TestWithTinyModel(unittest.TestCase):
         for n, p in model.named_parameters():
             self.assertTrue(torch.equal(before[n], p.detach()))
 
+    # A new LoRA (before training) should give the same output as the base model.
     def test_fresh_lora_equals_base(self):
         from transformers import Qwen2Config, Qwen2ForCausalLM
         torch.manual_seed(5)

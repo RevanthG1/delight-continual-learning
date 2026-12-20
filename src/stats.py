@@ -1,3 +1,4 @@
+# Statistics for comparing conditions: bootstrap CIs, the clear-difference rule, run loading.
 import glob
 import json
 import math
@@ -10,6 +11,7 @@ import numpy as np
 from common import read_jsonl, wilson_interval
 
 
+# Converts input to a (seeds, questions) float array; 1D input becomes one seed.
 def _as_seed_by_question(x, name):
     x = np.asarray(x, dtype=float)
     if x.ndim == 1:
@@ -19,6 +21,7 @@ def _as_seed_by_question(x, name):
     return x
 
 
+# Returns b minus a for each seed and question, repeating a single seed of a to match b.
 def _paired_difference(a, b):
     a = _as_seed_by_question(a, "a")
     b = _as_seed_by_question(b, "b")
@@ -29,17 +32,20 @@ def _paired_difference(a, b):
     return b - a
 
 
+# Returns True if every per-seed value is positive or every one is negative.
 def _same_sign(per_seed):
     per_seed = np.asarray(per_seed)
     return bool((per_seed > 0).all() or (per_seed < 0).all())
 
 
+# Returns a CI for the mean difference by resampling questions only.
 def question_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
     diff = _paired_difference(a, b)
     n_seeds, n_questions = diff.shape
     per_question = diff.mean(axis=0)
     rng = np.random.default_rng(seed)
 
+    # Resample questions with replacement and record the mean difference each time.
     boot_means = np.empty(n_boot)
     for k in range(n_boot):
         pick = rng.integers(0, n_questions, size=n_questions)
@@ -62,11 +68,13 @@ def question_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
     }
 
 
+# Returns a CI for the mean difference by resampling both seeds and questions.
 def paired_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
     diff = _paired_difference(a, b)
     n_seeds, n_questions = diff.shape
     rng = np.random.default_rng(seed)
 
+    # Resample seeds and questions together and record the mean difference each time.
     boot_means = np.empty(n_boot)
     for k in range(n_boot):
         seed_pick = rng.integers(0, n_seeds, size=n_seeds)
@@ -90,6 +98,7 @@ def paired_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
     }
 
 
+# Applies the pre-registered rule to label the difference better, worse or none.
 def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95, two_level_primary=False):
     primary = question_bootstrap_diff(a, b, n_boot=n_boot, seed=seed, ci=ci)
     secondary = paired_bootstrap_diff(a, b, n_boot=n_boot, seed=seed, ci=ci)
@@ -99,6 +108,7 @@ def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95, two_level_primary=Fals
     one_seed = primary["n_seeds"] == 1
     level = f"{100 * ci:g}%"
 
+    # A difference counts only if the CI excludes 0 and every seed has the same sign.
     if primary["ci_low"] > 0 and (one_seed or (per_seed > 0).all()):
         direction, reason = "better", f"{level} CI above 0 and every seed positive"
     elif primary["ci_high"] < 0 and (one_seed or (per_seed < 0).all()):
@@ -110,6 +120,7 @@ def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95, two_level_primary=Fals
     return {"direction": direction, "reason": reason, "primary": primary, "secondary": secondary}
 
 
+# Returns a one-line plain-English summary of a clear_difference result.
 def describe_difference(result, name_a="A", name_b="B"):
     p, s = result["primary"], result["secondary"]
     verdict = {"better": f"{name_b} is better than {name_a}",
@@ -123,6 +134,7 @@ def describe_difference(result, name_a="A", name_b="B"):
             f"{100 * s['ci_low']:+.1f} to {100 * s['ci_high']:+.1f}); "
             f"per seed: {seeds}")
 
+# Returns the mean over seeds with a t-based confidence interval, skipping missing values.
 def mean_ci_over_seeds(values, confidence=0.95):
     from scipy import stats as scipy_stats
 
@@ -138,14 +150,17 @@ def mean_ci_over_seeds(values, confidence=0.95):
     return (mean, mean - t_multiplier * standard_error, mean + t_multiplier * standard_error)
 
 
+# Difficulty slices, from easiest to hardest.
 SLICE_ORDER = ["easy", "medium", "hard"]
 
 
+# Counts the non-empty reasoning lines in a GSM8K answer, before the #### final answer.
 def solution_steps(gold_answer_text):
     reasoning = gold_answer_text.split("####")[0]
     return sum(1 for line in reasoning.splitlines() if line.strip())
 
 
+# Labels a question easy, medium or hard by its number of solution steps.
 def difficulty_slice(gold_answer_text):
     steps = solution_steps(gold_answer_text)
     if steps <= 3:
@@ -155,6 +170,7 @@ def difficulty_slice(gold_answer_text):
     return "hard"
 
 
+# Returns the fixed exam (300) and dev (200) question ids, made from a seeded shuffle.
 def exam_and_dev_ids(data_dir):
     exam_path = os.path.join(data_dir, "exam_ids.json")
     dev_path = os.path.join(data_dir, "dev_ids.json")
@@ -176,6 +192,7 @@ def exam_and_dev_ids(data_dir):
     return exam_ids, dev_ids
 
 
+# Maps each exam question id to its difficulty slice using the GSM8K test set.
 def exam_slices(data_dir):
     from datasets import load_dataset
 
@@ -184,6 +201,7 @@ def exam_slices(data_dir):
     return {i: difficulty_slice(test[i]["answer"]) for i in exam_ids}
 
 
+# Decides if a candidate ships: clearly better overall, not clearly worse on any slice.
 def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
                  name_a="reference", name_b="delight", two_level_primary=False):
     a = _as_seed_by_question(a, "a")
@@ -193,6 +211,7 @@ def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
         raise ValueError("slices must have one label per question column")
 
     overall = clear_difference(a, b, n_boot=n_boot, seed=seed, ci=ci, two_level_primary=two_level_primary)
+    # Run the same difference rule separately inside each difficulty slice.
     by_slice = {}
     for label in SLICE_ORDER + sorted(set(slices) - set(SLICE_ORDER)):
         columns = np.where(slices == label)[0]
@@ -203,6 +222,7 @@ def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
         result["clearly_worse"] = result["direction"] == "worse"
         by_slice[label] = result
 
+    # Ships only if clearly better overall and no slice is clearly worse.
     better_overall = overall["direction"] == "better"
     worse_slices = [label for label, r in by_slice.items() if r["clearly_worse"]]
     ships = better_overall and not worse_slices
@@ -234,10 +254,12 @@ def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
         "verdict": verdict,
     }
 
+# Text columns dropped from the loaded results.
 _TEXT_COLUMNS = ["question", "gold_answer_text", "output", "pred_text", "prompt"]
 _EVAL_FILE = re.compile(r"^eval_(step|round)(\d+)\.jsonl$")
 
 
+# Returns a run's condition name from its config ('condition', 'loss' or 'rule').
 def _condition_of(config, folder):
     config = {**config.get("args", {}), **config}
     for key in ("condition", "loss", "rule"):
@@ -246,6 +268,7 @@ def _condition_of(config, folder):
     raise ValueError(f"{folder}/config.json has no 'condition', 'loss' or 'rule' key")
 
 
+# Maps (round or step) to the number of training examples used so far, from metrics.jsonl.
 def _examples_used_lookup(folder):
     lookup = {}
     for row in read_jsonl(os.path.join(folder, "metrics.jsonl")):
@@ -257,6 +280,7 @@ def _examples_used_lookup(folder):
     return lookup
 
 
+# Loads every run folder matching the pattern into one table of graded answers.
 def load_runs(pattern):
     import pandas as pd
 
@@ -281,6 +305,7 @@ def load_runs(pattern):
         seen[key] = folder
         examples_used = _examples_used_lookup(folder)
 
+        # Read each eval file and tag its rows with condition, seed and step or round.
         for name in sorted(os.listdir(folder)):
             match = _EVAL_FILE.match(name)
             if not match:
@@ -310,7 +335,9 @@ def load_runs(pattern):
     return df
 
 
+# Returns seeds-by-questions score matrices for two conditions at one step or round.
 def paired_arrays(df, condition_a, condition_b, step_or_round, metric="strict_correct"):
+    # Builds a seeds-by-questions matrix of the metric for one condition.
     def matrix(condition):
         part = df[(df["condition"] == condition) & (df["step_or_round"] == step_or_round)]
         if part.empty:

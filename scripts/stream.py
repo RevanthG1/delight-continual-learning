@@ -1,3 +1,4 @@
+# Runs the main experiment: a stream of rounds where a picking rule chooses what to train on.
 import argparse
 import hashlib
 import json
@@ -28,6 +29,7 @@ TIS_CAP = 2.0
 KNN_K = 16
 
 
+# Reads the command line options.
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--rule", required=True, choices=RULES)
@@ -67,6 +69,7 @@ def parse_args(argv=None):
     return args
 
 
+# Checks the options are valid and fills in derived values.
 def finish_args(args):
     args.eval_rounds_list = sorted({int(s) for s in str(args.eval_rounds).split(",") if s.strip() != ""})
     if not os.path.isabs(args.out):
@@ -84,12 +87,14 @@ def finish_args(args):
     return args
 
 
+# Builds a short name for the run from its rule and settings.
 def condition_name(args) -> str:
     if args.rule == "lower":
         return "lower"
     parts = [args.rule]
     if args.surprisal_source == "recomputed":
         parts.append("recomputed")
+    # Computes importance weights if this option is on.
     if args.is_weight == "tis":
         parts.append("tis")
     if args.baseline == "knn":
@@ -103,35 +108,42 @@ def condition_name(args) -> str:
     return "_".join(parts)
 
 
+# Makes a repeatable seed from the given parts.
 def derived_seed(*parts) -> int:
     text = "|".join(str(x) for x in parts)
     return int(hashlib.sha256(text.encode()).hexdigest()[:8], 16)
 
 
+# Shuffles the training question indices into the stream order for a seed.
 def stream_order(seed: int, n_train: int) -> list:
     order = list(range(n_train))
     random.Random(seed).shuffle(order)
     return order
 
 
+# Returns the question indices that arrive in one round.
 def round_question_ids(order: list, rnd: int, round_size: int) -> list:
     assert rnd >= 1
     return order[(rnd - 1) * round_size: rnd * round_size]
 
 
+# Builds the unique id for one attempt.
 def attempt_id(seed: int, rnd: int, question_idx: int) -> str:
     return f"s{seed}_r{rnd}_q{question_idx}"
 
 
+# Computes the average surprisal (negative log-prob per token) of an answer.
 def mean_surprisal(logprobs) -> float:
     return -sum(logprobs) / len(logprobs) if len(logprobs) > 0 else 0.0
 
 
+# Returns the average of the values, or None if there are none.
 def mean_or_none(xs):
     xs = list(xs)
     return sum(xs) / len(xs) if xs else None
 
 
+# Computes the correlation between two lists, or None if undefined.
 def pearson(xs, ys):
     n = len(xs)
     if n < 2:
@@ -145,6 +157,7 @@ def pearson(xs, ys):
     return sxy / math.sqrt(sxx * syy)
 
 
+# Splits n picked attempts into near-equal minibatches close to the target size.
 def minibatch_sizes(n: int, target: int = 8) -> list:
     if n == 0:
         return []
@@ -153,6 +166,7 @@ def minibatch_sizes(n: int, target: int = 8) -> list:
     return [base + 1 if i < extra else base for i in range(k)]
 
 
+# Computes a capped importance weight from current vs stored log-probs.
 def tis_weight(current_logprobs, stored_logprobs, cap: float = TIS_CAP):
     cur = [float(x) for x in current_logprobs]
     old = [float(x) for x in stored_logprobs]
@@ -163,11 +177,13 @@ def tis_weight(current_logprobs, stored_logprobs, cap: float = TIS_CAP):
     return min(ratio, cap), ratio
 
 
+# Returns the mean training reward over all attempts seen so far.
 def running_mean_baseline(attempts: dict, observed_ids: list) -> float:
     assert observed_ids, "no attempts observed yet"
     return sum(attempts[i]["train_reward"] for i in observed_ids) / len(observed_ids)
 
 
+# Sets each attempt's baseline to the mean reward of its nearest other questions.
 def knn_baselines(attempts: dict, pool_ids: list, observed_ids: list, embeddings: dict, k: int = KNN_K):
     obs_q = [attempts[i]["question_idx"] for i in observed_ids]
     e_obs = torch.stack([embeddings[q] for q in obs_q]).double()
@@ -195,6 +211,7 @@ def knn_baselines(attempts: dict, pool_ids: list, observed_ids: list, embeddings
     return baselines, neighbours
 
 
+# Embeds questions by averaging the base model's hidden states.
 def question_embeddings(model, tok, questions: list, batch_size: int = 32) -> torch.Tensor:
     device = rl._model_device(model)
     lm = rl._causal_lm(model)
@@ -215,6 +232,7 @@ def question_embeddings(model, tok, questions: list, batch_size: int = 32) -> to
     return torch.cat(out)
 
 
+# Picks the attempts to train on this round using the chosen rule.
 def pick(rule: str, pool: list, scores: dict, budget: int, current_round: int, rng: random.Random):
     tiebreak = {a["id"]: rng.random() for a in pool}
     info = {"chi_floor_bound": None, "n_eligible": None}
@@ -254,6 +272,7 @@ def pick(rule: str, pool: list, scores: dict, budget: int, current_round: int, r
     return [a["id"] for a in ranked[:n]], tiebreak, info
 
 
+# Writes a JSON file safely via a temp file.
 def write_json(path: str, obj) -> None:
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
@@ -261,6 +280,7 @@ def write_json(path: str, obj) -> None:
     os.replace(tmp, path)
 
 
+# Writes a list of rows as a JSON lines file safely via a temp file.
 def write_jsonl(path: str, rows: list) -> None:
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -269,24 +289,29 @@ def write_jsonl(path: str, rows: list) -> None:
     os.replace(tmp, path)
 
 
+# Drops rows from rounds after the last finished one, for resuming.
 def rewrite_jsonl_upto(path: str, last_round: int) -> None:
     if os.path.exists(path):
         write_jsonl(path, [r for r in common.read_jsonl(path) if r.get("round", -1) <= last_round])
 
 
+# Computes the size of the LoRA weights.
 def lora_norm(model) -> float:
     return float(torch.sqrt(sum((p.detach().float() ** 2).sum() for p in rl.trainable_parameters(model))).item())
 
 
+# Collapses whitespace so questions can be compared.
 def normalize_question(text: str) -> str:
     return " ".join(text.split())
 
 
+# Grades an answer and returns reward 1 if strictly correct, else 0.
 def default_reward_fn(text: str, gold: str):
     g = grader.grade(text, gold)
     return (1.0 if g["strict_correct"] else 0.0), g
 
 
+# Evaluates the model on the exam and saves the results for this round.
 def run_eval(model, tok, args, rnd: int, eval_rows: list) -> dict:
     t0 = time.time()
     rows, summary = rl.evaluate(model, tok, eval_rows, batch_size=args.eval_batch_size,
@@ -307,6 +332,7 @@ def run_eval(model, tok, args, rnd: int, eval_rows: list) -> dict:
     return summary
 
 
+# Copies an earlier round's eval results to another round.
 def copy_eval(args, src_round: int, dst_round: int) -> None:
     rows = common.read_jsonl(os.path.join(args.out, f"eval_round{src_round}.jsonl"))
     for r in rows:
@@ -318,12 +344,14 @@ def copy_eval(args, src_round: int, dst_round: int) -> None:
     write_json(os.path.join(args.out, f"eval_round{dst_round}_summary.json"), summary)
 
 
+# Trains the model on the picked attempts in minibatches.
 def train_on_picks(model, optimizer, tok, args, state: dict, picked: list, u_by_id: dict, rnd: int) -> dict:
     attempts = state["attempts"]
     sizes = minibatch_sizes(len(picked), args.minibatch_target)
     out = {"minibatch_sizes": sizes, "n_optimizer_steps": 0, "n_skipped_minibatches": 0, "clip_count": 0,
            "grad_norms": [], "tokens_trained": 0, "tokens_scored_tis": 0, "tis_raw_ratios": [],
            "tis_by_id": {i: [] for i in picked}, "lr_last": None, "losses": []}
+    # Goes over the picked attempts in shuffled minibatches, one update each.
     for epoch in range(args.epochs):
         order = list(picked)
         random.Random(derived_seed(args.seed, rnd, "order", epoch)).shuffle(order)
@@ -343,6 +371,7 @@ def train_on_picks(model, optimizer, tok, args, state: dict, picked: list, u_by_
                     out["tis_raw_ratios"].append(ratio)
                     out["tis_by_id"][i].append(ratio)
                 out["tokens_scored_tis"] += sum(len(c) for c in comps)
+            # Sets the warmup learning rate and trains on this minibatch.
             lr_now = rl.warmup_lr(state["opt_step"], args.lr, args.warmup_steps)
             for group in optimizer.param_groups:
                 group["lr"] = lr_now
@@ -365,6 +394,7 @@ def train_on_picks(model, optimizer, tok, args, state: dict, picked: list, u_by_
     return out
 
 
+# Returns the empty starting state for a new run.
 def fresh_state() -> dict:
     return {
         "completed_round": -1,
@@ -377,11 +407,13 @@ def fresh_state() -> dict:
     }
 
 
+# Runs the whole stream: round 0 eval, then each round of sampling, picking, training and eval.
 def run(args, model=None, tok=None, train_rows=None, test_questions=None, eval_rows=None, reward_fn=None,
         stop_after_round=None):
     os.makedirs(args.out, exist_ok=True)
     reward_fn = reward_fn or default_reward_fn
 
+    # Stops if this folder already holds a run with different settings.
     config_path = os.path.join(args.out, "config.json")
     arg_dict = {k: v for k, v in vars(args).items() if k != "eval_rounds_list"}
     if os.path.exists(config_path):
@@ -411,6 +443,7 @@ def run(args, model=None, tok=None, train_rows=None, test_questions=None, eval_r
     if args.eval_limit is not None:
         eval_rows = eval_rows[:args.eval_limit]
 
+    # Builds the question stream and checks it has no repeats or test questions.
     order = stream_order(args.seed, len(train_rows))
     n_needed = args.rounds * args.round_size
     assert n_needed <= len(order), f"{args.rounds} rounds x {args.round_size} need {n_needed} questions"
@@ -419,6 +452,7 @@ def run(args, model=None, tok=None, train_rows=None, test_questions=None, eval_r
     leaked = [q for q in stream_ids if normalize_question(train_rows[q]["question"]) in test_questions]
     assert not leaked, f"stream questions found in the test split: {leaked[:5]}"
 
+    # Saves the run settings the first time.
     if not os.path.exists(config_path):
         write_json(config_path, {
             "condition": args.condition,
@@ -436,6 +470,7 @@ def run(args, model=None, tok=None, train_rows=None, test_questions=None, eval_r
 
     ckpt_path = os.path.join(args.out, "ckpt", "state.pt")
     paths = {name: os.path.join(args.out, f"{name}.jsonl") for name in ("metrics", "attempts", "picks")}
+    # Resumes from the last checkpoint if there is one.
     if os.path.exists(ckpt_path):
         payload = rl.load_checkpoint(ckpt_path, model, optimizer)
         state = payload["extra"]["state"]
@@ -453,10 +488,12 @@ def run(args, model=None, tok=None, train_rows=None, test_questions=None, eval_r
     if args.baseline == "knn" and os.path.exists(emb_path):
         embeddings = torch.load(emb_path)
 
+    # Saves a checkpoint after a finished round.
     def save(rnd):
         state["completed_round"] = rnd
         rl.save_checkpoint(ckpt_path, model, optimizer, step=rnd, extra={"state": state})
 
+    # Loops over the rounds, evaluating when due.
     for rnd in range(state["completed_round"] + 1, args.rounds + 1):
         if rnd == 0:
             t0 = time.time()
@@ -492,6 +529,7 @@ def run(args, model=None, tok=None, train_rows=None, test_questions=None, eval_r
     return state
 
 
+# Runs one round: sample new answers, score the pool, pick, train and log.
 def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embeddings, emb_path, reward_fn,
                paths) -> dict:
     attempts = state["attempts"]
@@ -502,6 +540,7 @@ def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embed
 
     new_ids = []
     sample_s = stored_s = 0.0
+    # Answers each new question once and stores its reward and log-probs.
     if args.rule != "lower":
         prompts = [common.build_prompt(tok, train_rows[q]["question"]) for q in qids]
         rl.set_seed(derived_seed(args.seed, rnd, "sample"))
@@ -552,6 +591,7 @@ def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embed
     scores = {}
     neighbours = {}
     recompute = {}
+    # Scores every pooled attempt with a baseline, advantage U and delight.
     if args.rule != "lower" and pool:
         if args.baseline == "knn":
             missing = sorted({a["question_idx"] for a in attempts.values()} - set(embeddings))
@@ -595,6 +635,7 @@ def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embed
             sc["surprisal"] = sc["surprisal_recomputed"] if args.surprisal_source == "recomputed" \
                 else sc["surprisal_stored"]
 
+    # Picks the attempts to train on.
     rng = random.Random(derived_seed(args.seed, rnd, "pick"))
     picked, tiebreak, pick_info = pick(args.rule, pool, scores, args.budget, rnd, rng)
     if args.surprisal_source == "recomputed" and pool:
@@ -604,6 +645,7 @@ def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embed
         recompute["pick_overlap_stored_vs_recomputed"] = len(set(alt) & set(picked))
         recompute["pick_overlap_fraction"] = (len(set(alt) & set(picked)) / max(len(picked), len(alt))
                                               if (picked or alt) else None)
+    # Checks the picks are valid and removes them from the pool.
     pool_set, trained_set = set(state["pool_ids"]), set(state["trained_ids"])
     assert len(set(picked)) == len(picked), "an attempt was picked twice in one round"
     assert set(picked) <= pool_set, "picked an attempt that is not in the pool"
@@ -618,6 +660,7 @@ def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embed
     state["pool_ids"] = [i for i in state["pool_ids"] if i not in picked_set]
     t_scored = time.time()
 
+    # Trains on the picked attempts and updates the counters.
     u_by_id = {i: scores[i]["U"] for i in picked}
     n_zero_u = sum(u == 0.0 for u in u_by_id.values())
     if n_zero_u:
@@ -630,6 +673,7 @@ def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embed
     assert state["train_examples_used"] == prev_used + len(picked)
     t_trained = time.time()
 
+    # Logs details of each picked attempt.
     pick_rows = []
     for rank, i in enumerate(picked):
         a, sc = attempts[i], scores[i]
@@ -644,6 +688,7 @@ def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embed
         })
     common.append_jsonl(paths["picks"], pick_rows)
 
+    # Collects this round's summary metrics.
     picked_a = [attempts[i] for i in picked]
     ages = [rnd - a["round"] for a in picked_a]
     age_hist = {}
@@ -711,6 +756,7 @@ def round_step(model, optimizer, tok, args, state, rnd, train_rows, order, embed
     return row
 
 
+# Parses the options and runs the experiment.
 def main(argv=None):
     args = parse_args(argv)
     run(args)

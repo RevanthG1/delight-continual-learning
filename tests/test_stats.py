@@ -1,3 +1,4 @@
+# Tests the statistics code: bootstrap comparisons, ship verdict, and run loading.
 import json
 import os
 import sys
@@ -24,6 +25,7 @@ from stats import (
 )
 
 
+# Makes fake right/wrong results for two conditions with a known true difference.
 def simulate(n_seeds, n_questions, true_diff, rng):
     p_a = rng.uniform(0.2, 0.7, size=n_questions)
     p_b = p_a + true_diff
@@ -32,6 +34,7 @@ def simulate(n_seeds, n_questions, true_diff, rng):
     return a, b
 
 
+# Checks the two-level bootstrap that resamples seeds and questions.
 class TestPairedBootstrap(unittest.TestCase):
     def test_all_wrong_vs_all_right(self):
         a = np.zeros((3, 300))
@@ -41,6 +44,7 @@ class TestPairedBootstrap(unittest.TestCase):
         self.assertEqual((r["ci_low"], r["ci_high"]), (1.0, 1.0))
         self.assertEqual(r["per_seed"], [1.0, 1.0, 1.0])
 
+    # A planted 10 point gain should be recovered with a CI above zero.
     def test_known_difference_recovered(self):
         rng = np.random.default_rng(1)
         a = (rng.random((3, 300)) < 0.4).astype(float)
@@ -66,6 +70,7 @@ class TestPairedBootstrap(unittest.TestCase):
         r = paired_bootstrap_diff(a, b, n_boot=100)
         np.testing.assert_allclose(r["per_seed"], [0.1, 0.2, 0.0])
 
+    # A single base model row should be compared against every seed.
     def test_base_model_single_row_is_broadcast(self):
         a = np.zeros(20)
         b = np.zeros((3, 20))
@@ -82,6 +87,7 @@ class TestPairedBootstrap(unittest.TestCase):
         with self.assertRaises(ValueError):
             paired_bootstrap_diff(np.zeros((3, 10)), np.zeros((3, 11)))
 
+    # Checks that the 95% CI contains the true difference often enough.
     def test_coverage(self):
         rng = np.random.default_rng(123)
         truth, hits, n_sims = 0.05, 0, 150
@@ -94,6 +100,7 @@ class TestPairedBootstrap(unittest.TestCase):
         self.assertGreaterEqual(coverage, 0.85)
 
 
+# Makes data where two seeds improve and the third gets slightly worse.
 def seeds_disagree_example():
     a = np.zeros((3, 300))
     b = np.zeros((3, 300))
@@ -103,6 +110,7 @@ def seeds_disagree_example():
     return a, b
 
 
+# Checks the question-level bootstrap.
 class TestQuestionBootstrap(unittest.TestCase):
 
     def test_all_wrong_vs_all_right(self):
@@ -121,6 +129,7 @@ class TestQuestionBootstrap(unittest.TestCase):
         self.assertAlmostEqual(r["diff"], 0.10)
         self.assertTrue(0 < r["ci_low"] < 0.10 < r["ci_high"])
 
+    # A 97.5% interval should be wider than a 95% one.
     def test_wider_ci_at_975(self):
         rng = np.random.default_rng(0)
         a, b = simulate(3, 300, 0.05, rng)
@@ -130,6 +139,7 @@ class TestQuestionBootstrap(unittest.TestCase):
         self.assertGreater(r975["ci_high"], r95["ci_high"])
         self.assertEqual(r975["ci_level"], 0.975)
 
+    # With no seed effects, this CI should be tighter than the two-level one.
     def test_narrower_than_two_level(self):
         rng = np.random.default_rng(5)
         a, b = simulate(3, 300, 0.05, rng)
@@ -137,6 +147,7 @@ class TestQuestionBootstrap(unittest.TestCase):
         t = paired_bootstrap_diff(a, b, n_boot=2000)
         self.assertLess(q["ci_high"] - q["ci_low"], t["ci_high"] - t["ci_low"])
 
+    # The flag should be False when the seeds do not all move in the same direction.
     def test_same_sign_flag(self):
         a, b = seeds_disagree_example()
         r = question_bootstrap_diff(a, b, n_boot=500)
@@ -146,6 +157,7 @@ class TestQuestionBootstrap(unittest.TestCase):
         b2[:2, 0] = 1
         self.assertFalse(question_bootstrap_diff(np.zeros((3, 10)), b2, n_boot=100)["all_seeds_same_sign"])
 
+    # Checks CI coverage when there are no seed effects.
     def test_coverage_without_seed_effects(self):
         rng = np.random.default_rng(321)
         truth, hits, n_sims = 0.05, 0, 200
@@ -158,6 +170,7 @@ class TestQuestionBootstrap(unittest.TestCase):
         self.assertGreaterEqual(coverage, 0.88)
 
 
+# Checks the better, worse, or no clear difference decision.
 class TestClearDifference(unittest.TestCase):
     def test_better(self):
         a = np.zeros((3, 300))
@@ -173,6 +186,7 @@ class TestClearDifference(unittest.TestCase):
         a[:, :60] = 1
         self.assertEqual(clear_difference(a, np.zeros((3, 300)), n_boot=500)["direction"], "worse")
 
+    # The CI can exclude zero while seeds disagree, which should not count as clear.
     def test_ci_excludes_zero_but_seeds_disagree(self):
         a, b = seeds_disagree_example()
         r = clear_difference(a, b, n_boot=500)
@@ -185,6 +199,7 @@ class TestClearDifference(unittest.TestCase):
         self.assertEqual(clear_difference(a, a.copy(), n_boot=100)["direction"], "none")
 
 
+# Checks the mean and t-based CI across seeds.
 class TestMeanCI(unittest.TestCase):
     def test_three_seeds(self):
         mean, low, high = mean_ci_over_seeds([0.50, 0.52, 0.54])
@@ -196,7 +211,9 @@ class TestMeanCI(unittest.TestCase):
         self.assertEqual(mean_ci_over_seeds([0.4]), (0.4, 0.4, 0.4))
 
 
+# Checks that solutions are sorted into easy, medium, and hard by step count.
 class TestDifficultySlice(unittest.TestCase):
+    # Checks step counts and the easy/medium/hard cutoffs; blank lines are not steps.
     def test_examples(self):
         easy = "She has 3 apples.\nShe buys 2 more: 3+2=<<3+2=5>>5\n#### 5"
         medium = "a\nb\nc\nd\n#### 1"
@@ -216,6 +233,7 @@ class TestDifficultySlice(unittest.TestCase):
         self.assertEqual(difficulty_slice(text), "easy")
 
 
+# Checks the rule for when a condition is good enough to ship.
 class TestShipVerdict(unittest.TestCase):
     def setUp(self):
         self.slices = ["easy"] * 30 + ["medium"] * 30 + ["hard"] * 30
@@ -255,6 +273,7 @@ class TestShipVerdict(unittest.TestCase):
         self.assertIn("disagree", v["verdict"])
 
 
+# Checks that run folders are read into one table.
 class TestLoader(unittest.TestCase):
     def _write_run(self, root, name, config, files):
         folder = os.path.join(root, name)
@@ -266,6 +285,7 @@ class TestLoader(unittest.TestCase):
                 for row in rows:
                     f.write(json.dumps(row) + "\n")
 
+    # Reads both folder styles and checks the columns, examples used, and pairing.
     def test_phase1_and_phase3_folders(self):
         def rows(correct):
             return [{"index": i, "strict_correct": c, "format_ok": True, "lenient_correct": c,
@@ -302,6 +322,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
+# Checks the option that makes the two-level bootstrap the primary test.
 class TwoLevelPrimaryTest(unittest.TestCase):
 
     def test_swaps_primary_and_secondary(self):

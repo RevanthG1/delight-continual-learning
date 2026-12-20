@@ -1,3 +1,4 @@
+# Trains the model with plain GRPO on GSM8K (Phase 1).
 import argparse
 import json
 import os
@@ -17,6 +18,7 @@ import rl
 RESUME_MAY_DIFFER = {"steps", "eval_steps", "sample_batch_size", "micro_batch_size", "grad_ckpt"}
 
 
+# Reads the command line options.
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--loss", required=True, choices=["grpo", "delight_tok", "delight_seq"])
@@ -51,6 +53,7 @@ def parse_args(argv=None):
     return args
 
 
+# Drops rows from steps at or after the given step, for resuming.
 def rewrite_jsonl_before(path: str, step: int) -> None:
     if not os.path.exists(path):
         return
@@ -62,6 +65,7 @@ def rewrite_jsonl_before(path: str, step: int) -> None:
     os.replace(tmp, path)
 
 
+# Writes a JSON file safely via a temp file.
 def write_json(path: str, obj) -> None:
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
@@ -69,10 +73,12 @@ def write_json(path: str, obj) -> None:
     os.replace(tmp, path)
 
 
+# Computes the size of the LoRA weights.
 def lora_norm(model) -> float:
     return float(torch.sqrt(sum((p.detach().float() ** 2).sum() for p in rl.trainable_parameters(model))).item())
 
 
+# Evaluates the model on the eval set and saves the results for this step.
 def run_eval(model, tok, args, step: int, eval_rows: list) -> dict:
     t0 = time.time()
     rows, summary = rl.evaluate(model, tok, eval_rows, batch_size=args.eval_batch_size,
@@ -98,12 +104,14 @@ def run_eval(model, tok, args, step: int, eval_rows: list) -> dict:
     return summary
 
 
+# Runs training: sample answers, grade them, update the model, evaluate on schedule.
 def main(argv=None):
     args = parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     device = rl.get_device()
     dtype = {"auto": None, "fp32": torch.float32, "bf16": torch.bfloat16}[args.dtype] or rl.default_dtype(device)
 
+    # Stops if this folder already holds a run with different settings.
     config_path = os.path.join(args.out, "config.json")
     arg_dict = {k: v for k, v in vars(args).items() if k != "eval_steps_list"}
     if os.path.exists(config_path):
@@ -115,6 +123,7 @@ def main(argv=None):
             raise SystemExit(f"--out {args.out} already holds a run with different settings: {changed}. "
                              "Use a new --out folder.")
 
+    # Loads the model and optimizer and the question sets.
     model, tok = rl.load_policy(args.model, lora_rank=args.lora_rank, lora_alpha=args.lora_alpha,
                                 seed=args.seed, device=device, dtype=dtype)
     rl.set_gradient_checkpointing(model, bool(args.grad_ckpt))
@@ -122,11 +131,13 @@ def main(argv=None):
     train = rl.load_gsm8k("train")
     eval_rows = rl.load_eval_rows(args.eval_set)
 
+    # Shuffles the training questions into the order used by each step.
     order = list(range(len(train)))
     random.Random(args.seed).shuffle(order)
     needed = args.steps * args.questions_per_step
     assert needed <= len(order), f"{args.steps} steps need {needed} questions; GSM8K train has {len(order)}"
 
+    # Saves the run settings the first time.
     if not os.path.exists(config_path):
         write_json(config_path, {
             "args": arg_dict,
@@ -144,6 +155,7 @@ def main(argv=None):
     ckpt_path = os.path.join(args.out, "ckpt", "state.pt")
     metrics_path = os.path.join(args.out, "metrics.jsonl")
     samples_path = os.path.join(args.out, "samples.jsonl")
+    # Resumes from the last checkpoint if there is one.
     if os.path.exists(ckpt_path):
         payload = rl.load_checkpoint(ckpt_path, model, optimizer)
         step = payload["step"]
@@ -157,6 +169,7 @@ def main(argv=None):
     loss_type = "pg" if args.loss == "grpo" else args.loss
     Q, G = args.questions_per_step, args.group_size
 
+    # Each step: evaluate if due, sample and grade answers, then update the model.
     while True:
         if step in args.eval_steps_list and not os.path.exists(
                 os.path.join(args.out, f"eval_step{step}_summary.json")):
@@ -176,6 +189,7 @@ def main(argv=None):
                 golds.append(train[q]["answer"])
                 qid_per_attempt.append(q)
 
+        # Samples a group of answers per question and computes advantages from the grades.
         attempts = rl.sample(model, tok, prompts, temperature=args.temperature, max_new_tokens=args.max_new_tokens,
                              batch_size=args.sample_batch_size, return_logprobs=False)
         t_sampled = time.time()
@@ -183,6 +197,7 @@ def main(argv=None):
         rewards = [1.0 if g["strict_correct"] else 0.0 for g in grades]
         advantages, frac_zero = rl.grpo_advantages(rewards, G)
 
+        # Sets the warmup learning rate and trains on the attempts.
         lr_now = rl.warmup_lr(step, args.lr, args.warmup_steps)
         for group in optimizer.param_groups:
             group["lr"] = lr_now
@@ -193,6 +208,7 @@ def main(argv=None):
             torch.mps.empty_cache()
         t_end = time.time()
 
+        # Records and prints this step's metrics.
         lengths = [a["num_tokens"] for a in attempts]
         row = {
             "step": step,
@@ -233,6 +249,7 @@ def main(argv=None):
         if step % args.ckpt_every == 0 or step in args.eval_steps_list or step == args.steps:
             rl.save_checkpoint(ckpt_path, model, optimizer, step)
 
+    # Saves the final adapter and marks the run as done.
     model.save_pretrained(os.path.join(args.out, "final_adapter"))
     with open(os.path.join(args.out, "DONE"), "w") as f:
         f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")

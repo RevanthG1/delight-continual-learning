@@ -1,3 +1,4 @@
+# Scores the untrained base model on the exam questions.
 import argparse
 import json
 import os
@@ -12,6 +13,7 @@ import torch
 import rl
 
 
+# Evaluates the base model and saves the graded answers and summary.
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--batch_size", type=int, default=rl.EVAL_BATCH_SIZE)
@@ -25,10 +27,12 @@ def main():
     model, tok = rl.load_policy(seed=1, device=device, dtype=dtype)
     rows = rl.load_eval_rows(args.eval_set)
     t0 = time.time()
+    # Scores the model's answers on the chosen question set.
     graded, summary = rl.evaluate(model, tok, rows, batch_size=args.batch_size, max_new_tokens=512, progress=True)
     summary.update({"device": str(device), "dtype": str(dtype), "eval_set": args.eval_set,
                     "environment": rl.environment_info(model), "wall_seconds": time.time() - t0})
 
+    # Saves the graded answers and summary to the results folder.
     out_dir = os.path.join(_PROJECT, "results")
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, f"{args.tag}.jsonl"), "w", encoding="utf-8") as f:

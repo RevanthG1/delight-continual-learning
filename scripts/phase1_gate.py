@@ -1,3 +1,4 @@
+# Checks whether plain training (GRPO) beat the base model on the exam.
 import argparse
 import glob
 import json
@@ -12,14 +13,17 @@ sys.path.insert(0, os.path.join(PROJECT, "src"))
 from common import read_jsonl
 from stats import clear_difference
 
+# If the seed SD is above this many points, the two-level CI decides instead.
 SD_SWITCH_POINTS = 1.5
 
 
+# Returns a file's rows keyed by question index.
 def by_index(path):
     rows = {r["index"]: r for r in read_jsonl(path)}
     return rows
 
 
+# Loads the base and trained results, compares them and writes the gate report.
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default="runs/phase1/grpo/seed*")
@@ -30,11 +34,13 @@ def main():
     args = ap.parse_args()
     os.chdir(PROJECT)
 
+    # Base model grades as a single-seed array.
     base = by_index(args.base)
     idx = sorted(base)
     assert len(idx) == 300, f"base has {len(idx)} questions, expected 300"
     base_vec = np.array([[float(base[i]["strict_correct"]) for i in idx]])
 
+    # Collect each seed's accuracy curve and its step 0 check against the base model.
     folders = sorted(f for f in glob.glob(args.runs) if os.path.isdir(f))
     report = {"runs": folders, "step": args.step, "per_seed": {}, "harness_step0": {}}
     finals, seeds = [], []
@@ -61,6 +67,7 @@ def main():
     report["seeds_with_final"] = seeds
     if len(finals) < 3:
         print(f"Only {len(finals)} seed(s) have step {args.step}; the gate needs 3.")
+    # Compare final accuracy with the base model and decide whether the gate passes.
     if finals:
         b = np.array(finals)
         accs = b.mean(axis=1)
@@ -68,6 +75,7 @@ def main():
         res = clear_difference(base_vec, b, n_boot=args.n_boot, seed=0, ci=0.95)
         switch = bool(len(accs) > 1 and sd_points > SD_SWITCH_POINTS)
         sec = res["secondary"]
+        # If seed spread is high the two-level CI decides, otherwise the question bootstrap.
         if switch:
             per_seed = np.array(sec["per_seed"])
             passed = bool(sec["ci_low"] > 0 and (per_seed > 0).all())
