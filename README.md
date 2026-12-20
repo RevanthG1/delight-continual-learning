@@ -88,8 +88,8 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
 
 ## Who did what
 
-This was my project. I picked the question, after reading Ronak Malde's Dec 13 prompt on continual learning, and
-set the research direction. When our prior-work search showed that delight as a training-loss tweak had already been
+I picked the question, after reading Ronak Malde's Dec 13 prompt on continual learning, and set the research direction. 
+When our prior-work search showed that delight as a training-loss tweak had already been
 tried on small models, I moved the focus to the part nobody had tested: choosing which attempts to train on when you
 can only afford a few. I signed off on the experiment design and on the rules we fixed before seeing any results, and
 I set the priorities when time got short. I used Claude (Anthropic's AI model) to write the code, run the experiments
