@@ -1,8 +1,3 @@
-"""
-Tests for src/stats.py, using made-up (synthetic) data where we know the right answer.
-Run with:  .venv/bin/python -m unittest tests.test_stats -v
-"""
-
 import json
 import os
 import sys
@@ -15,7 +10,7 @@ _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-from stats import (  # noqa: E402
+from stats import (
     clear_difference,
     describe_difference,
     difficulty_slice,
@@ -30,7 +25,6 @@ from stats import (  # noqa: E402
 
 
 def simulate(n_seeds, n_questions, true_diff, rng):
-    """Fake exam results: each question has its own difficulty; B adds `true_diff`."""
     p_a = rng.uniform(0.2, 0.7, size=n_questions)
     p_b = p_a + true_diff
     a = (rng.random((n_seeds, n_questions)) < p_a).astype(float)
@@ -48,7 +42,6 @@ class TestPairedBootstrap(unittest.TestCase):
         self.assertEqual(r["per_seed"], [1.0, 1.0, 1.0])
 
     def test_known_difference_recovered(self):
-        # B fixes exactly 30 of 300 questions (10 points) in every seed.
         rng = np.random.default_rng(1)
         a = (rng.random((3, 300)) < 0.4).astype(float)
         b = a.copy()
@@ -68,13 +61,13 @@ class TestPairedBootstrap(unittest.TestCase):
     def test_per_seed_differences(self):
         a = np.zeros((3, 10))
         b = np.zeros((3, 10))
-        b[0, :1] = 1   # seed 1: +10 points
-        b[1, :2] = 1   # seed 2: +20 points
+        b[0, :1] = 1
+        b[1, :2] = 1
         r = paired_bootstrap_diff(a, b, n_boot=100)
         np.testing.assert_allclose(r["per_seed"], [0.1, 0.2, 0.0])
 
     def test_base_model_single_row_is_broadcast(self):
-        a = np.zeros(20)              # base model: one deterministic run
+        a = np.zeros(20)
         b = np.zeros((3, 20))
         b[:, :5] = 1
         self.assertAlmostEqual(paired_bootstrap_diff(a, b, n_boot=100)["diff"], 0.25)
@@ -90,12 +83,6 @@ class TestPairedBootstrap(unittest.TestCase):
             paired_bootstrap_diff(np.zeros((3, 10)), np.zeros((3, 11)))
 
     def test_coverage(self):
-        """In repeated fake experiments the 95% CI should contain the truth most of the time.
-
-        Each simulation draws fresh questions (with their own difficulty) and
-        fresh seeds; the true difference is 5 points. We accept 85%+ coverage
-        (the exact rate wobbles because we only run 150 simulations).
-        """
         rng = np.random.default_rng(123)
         truth, hits, n_sims = 0.05, 0, 150
         for k in range(n_sims):
@@ -108,17 +95,15 @@ class TestPairedBootstrap(unittest.TestCase):
 
 
 def seeds_disagree_example():
-    """Two seeds strongly positive, one seed slightly negative (300 questions)."""
     a = np.zeros((3, 300))
     b = np.zeros((3, 300))
-    b[0, :60] = 1      # seed 1: +20 points
-    b[1, :60] = 1      # seed 2: +20 points
-    a[2, :3] = 1       # seed 3: -1 point
+    b[0, :60] = 1
+    b[1, :60] = 1
+    a[2, :3] = 1
     return a, b
 
 
 class TestQuestionBootstrap(unittest.TestCase):
-    """The PRIMARY method since Amendment 1."""
 
     def test_all_wrong_vs_all_right(self):
         r = question_bootstrap_diff(np.zeros((3, 300)), np.ones((3, 300)), n_boot=200)
@@ -157,13 +142,11 @@ class TestQuestionBootstrap(unittest.TestCase):
         r = question_bootstrap_diff(a, b, n_boot=500)
         np.testing.assert_allclose(r["per_seed"], [0.2, 0.2, -0.01])
         self.assertFalse(r["all_seeds_same_sign"])
-        # a seed with exactly 0 difference also breaks "same sign"
         b2 = np.zeros((3, 10))
         b2[:2, 0] = 1
         self.assertFalse(question_bootstrap_diff(np.zeros((3, 10)), b2, n_boot=100)["all_seeds_same_sign"])
 
     def test_coverage_without_seed_effects(self):
-        """With no seed-level effect, the 95% CI should contain the truth about 95% of the time."""
         rng = np.random.default_rng(321)
         truth, hits, n_sims = 0.05, 0, 200
         for k in range(n_sims):
@@ -193,8 +176,8 @@ class TestClearDifference(unittest.TestCase):
     def test_ci_excludes_zero_but_seeds_disagree(self):
         a, b = seeds_disagree_example()
         r = clear_difference(a, b, n_boot=500)
-        self.assertGreater(r["primary"]["ci_low"], 0)       # the CI alone would say "better"
-        self.assertEqual(r["direction"], "none")            # but the seeds disagree
+        self.assertGreater(r["primary"]["ci_low"], 0)
+        self.assertEqual(r["direction"], "none")
         self.assertIn("disagree", r["reason"])
 
     def test_no_difference(self):
@@ -206,7 +189,6 @@ class TestMeanCI(unittest.TestCase):
     def test_three_seeds(self):
         mean, low, high = mean_ci_over_seeds([0.50, 0.52, 0.54])
         self.assertAlmostEqual(mean, 0.52)
-        # sd = 0.02, se = 0.02/sqrt(3), t(0.975, df=2) = 4.303
         self.assertAlmostEqual(high - mean, 4.3027 * 0.02 / np.sqrt(3), places=4)
         self.assertAlmostEqual(mean - low, high - mean)
 
@@ -218,11 +200,11 @@ class TestDifficultySlice(unittest.TestCase):
     def test_examples(self):
         easy = "She has 3 apples.\nShe buys 2 more: 3+2=<<3+2=5>>5\n#### 5"
         medium = "a\nb\nc\nd\n#### 1"
-        medium5 = "a\n\nb\nc\nd\ne\n#### 1"        # blank line is not counted
+        medium5 = "a\n\nb\nc\nd\ne\n#### 1"
         hard = "\n".join(["step"] * 6) + "\n#### 9"
         self.assertEqual(solution_steps(easy), 2)
         self.assertEqual(difficulty_slice(easy), "easy")
-        self.assertEqual(difficulty_slice("a\nb\nc\n#### 2"), "easy")   # 3 lines -> easy
+        self.assertEqual(difficulty_slice("a\nb\nc\n#### 2"), "easy")
         self.assertEqual(difficulty_slice(medium), "medium")
         self.assertEqual(solution_steps(medium5), 5)
         self.assertEqual(difficulty_slice(medium5), "medium")
@@ -236,13 +218,12 @@ class TestDifficultySlice(unittest.TestCase):
 
 class TestShipVerdict(unittest.TestCase):
     def setUp(self):
-        # 3 seeds x 90 questions: 30 easy, 30 medium, 30 hard.
         self.slices = ["easy"] * 30 + ["medium"] * 30 + ["hard"] * 30
         self.a = np.zeros((3, 90))
 
     def test_ships_when_better_everywhere(self):
         b = np.zeros((3, 90))
-        b[:, ::3] = 1    # +33 points spread over all slices
+        b[:, ::3] = 1
         v = ship_verdict(self.a, b, self.slices, n_boot=500)
         self.assertTrue(v["ships"])
         self.assertIn("SHIPS", v["verdict"])
@@ -256,9 +237,9 @@ class TestShipVerdict(unittest.TestCase):
 
     def test_no_ship_when_worse_on_a_slice(self):
         a = np.zeros((3, 90))
-        a[:, 60:] = 1            # reference gets every hard question right
+        a[:, 60:] = 1
         b = np.zeros((3, 90))
-        b[:, :60] = 1            # delight gets every easy+medium right, every hard wrong
+        b[:, :60] = 1
         v = ship_verdict(a, b, self.slices, n_boot=500)
         self.assertTrue(v["better_overall"])
         self.assertEqual(v["worse_slices"], ["hard"])
@@ -322,7 +303,6 @@ if __name__ == "__main__":
 
 
 class TwoLevelPrimaryTest(unittest.TestCase):
-    """Amendment 2: with two_level_primary=True the two-level CI decides and is reported as primary."""
 
     def test_swaps_primary_and_secondary(self):
         rng = np.random.default_rng(0)

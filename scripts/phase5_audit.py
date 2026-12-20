@@ -1,15 +1,3 @@
-"""
-phase5_audit.py -- the pre-registered Phase 5 audit: the 20 highest-delight attempts that delight picked in
-Phase 3, seed 1, with question, model answer and reference answer, ready to be labelled.
-
-Labels (pre-registered): breakthrough / lucky (right answer, wrong reasoning) / grader_error.
-Claude fills `claude_label` + `claude_note` as a first reading; Revanth makes the final call in `revanth_label`.
-
-    .venv/bin/python scripts/phase5_audit.py            # writes results/phase5_audit.csv (+ .md for reading)
-
-It never overwrites existing labels: if the CSV exists, label columns are kept for matching ids.
-"""
-
 import csv
 import json
 import os
@@ -17,7 +5,7 @@ import sys
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_DIR)
-from src import rl  # noqa: E402
+from src import rl
 
 RUN = os.path.join(PROJECT_DIR, "runs", "phase3", "delight", "seed1")
 OUT_CSV = os.path.join(PROJECT_DIR, "results", "phase5_audit.csv")

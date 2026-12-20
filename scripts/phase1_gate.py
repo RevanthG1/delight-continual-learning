@@ -1,19 +1,3 @@
-"""
-phase1_gate.py -- the pre-registered Phase 1 checks, in one place.
-
-  .venv/bin/python scripts/phase1_gate.py [--runs "runs/phase1/grpo/seed*"] [--step 150]
-
-What it reports (docs/PREREGISTRATION.md, Phase 1 + Amendments 1-2):
-  1. Harness check: each seed's step-0 exam answers equal the base model's (results/phase0_mac_exam.jsonl).
-  2. GATE: step-150 exam accuracy vs the base model, paired (Amendment 1 rule: 95% question-bootstrap CI
-     excludes 0 AND all seeds agree in sign). Passing = "better".
-  3. Seed SD of step-150 exam accuracy (sample SD, n-1) and the Amendment 2 switch:
-     SD <= 1.5 points -> keep the question bootstrap as primary; > 1.5 -> two-level bootstrap becomes primary.
-     If the switch fires, the gate is re-judged with the two-level CI too (and all seeds same sign).
-  4. Accuracy at every evaluated step, per seed.
-Writes results/phase1_gate.json and prints a plain-English summary.
-"""
-
 import argparse
 import glob
 import json
@@ -25,14 +9,14 @@ import numpy as np
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PROJECT, "src"))
 
-from common import read_jsonl  # noqa: E402
-from stats import clear_difference  # noqa: E402
+from common import read_jsonl
+from stats import clear_difference
 
 SD_SWITCH_POINTS = 1.5
 
 
 def by_index(path):
-    rows = {r["index"]: r for r in read_jsonl(path)}   # later row wins (resume), as in load_runs
+    rows = {r["index"]: r for r in read_jsonl(path)}
     return rows
 
 
@@ -61,7 +45,6 @@ def main():
             s = json.load(open(p))
             curve[int(s["step"])] = s["strict_accuracy"]
         report["per_seed"][seed] = curve
-        # 1. harness check: step 0 == base model
         s0 = os.path.join(f, "eval_step0.jsonl")
         if os.path.exists(s0):
             r0 = by_index(s0)
@@ -85,7 +68,7 @@ def main():
         res = clear_difference(base_vec, b, n_boot=args.n_boot, seed=0, ci=0.95)
         switch = bool(len(accs) > 1 and sd_points > SD_SWITCH_POINTS)
         sec = res["secondary"]
-        if switch:   # Amendment 2: two-level CI becomes primary
+        if switch:
             per_seed = np.array(sec["per_seed"])
             passed = bool(sec["ci_low"] > 0 and (per_seed > 0).all())
         else:

@@ -368,3 +368,8 @@ memory allows.
 - **Project status: all Claude-side phases are done.** What remains is Revanth's: the "Who did what" line in the
   README, their audit labels, deciding how to share the private repo (privacy check before any public step), and
   writing + submitting the application note. Scheduled task `delight-project-resume` disabled.
+
+## 2026-12-19 — Repo cleanup (Revanth's request)
+- Revanth is no longer applying to Trajectory; project wrapped up.
+- Removed all comments and docstrings from the Python code (Revanth asked). stream.py's config "notes" no longer copies the docstring. 144 tests pass.
+- README "Who did what" rewritten in Revanth's voice.

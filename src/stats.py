@@ -1,30 +1,3 @@
-"""
-stats.py -- the pre-registered statistics (docs/PREREGISTRATION.md, "Statistics").
-
-WHAT THIS FILE DOES
--------------------
-1. clear_difference      : "Is condition B clearly better than condition A on the exam?"
-                           Uses question_bootstrap_diff (primary CI) plus the rule that
-                           all seeds must agree in sign; also reports the cautious
-                           two-level paired_bootstrap_diff (secondary). (Amendment 1.)
-2. mean_ci_over_seeds    : average of a number over seeds, with a 95% interval
-                           (used for the shaded bands on curve plots).
-3. difficulty_slice      : labels a GSM8K question easy / medium / hard.
-4. ship_verdict          : applies Revanth's "poker rule" (ship only if better
-                           overall AND not clearly worse on any difficulty slice).
-5. load_runs             : reads finished run folders into one tidy table.
-
-Only numpy / pandas / scipy are needed. No GPU.
-
-HOW TO READ A CONFIDENCE INTERVAL (CI) HERE
--------------------------------------------
-A 95% CI of [+1.0, +4.0] points means: "given how much the result jumps
-around between seeds and between questions, the true improvement is very
-probably somewhere between 1 and 4 points." If the CI includes 0 (for example
-[-1.0, +3.0]), or the seeds disagree in sign, we say "no clear difference",
-as the pre-registration (Amendment 1) requires.
-"""
-
 import glob
 import json
 import math
@@ -34,22 +7,12 @@ import re
 
 import numpy as np
 
-from common import read_jsonl, wilson_interval  # noqa: F401  (wilson_interval re-exported for convenience)
+from common import read_jsonl, wilson_interval
 
-
-# ---------------------------------------------------------------------------
-# 1. Paired comparisons of two conditions
-# ---------------------------------------------------------------------------
-# Pre-registration, Amendment 1 (2026-12-16, before any training result):
-#   PRIMARY   = question_bootstrap_diff + "all seeds agree in sign" (see clear_difference)
-#   SECONDARY = paired_bootstrap_diff (the original two-level bootstrap; reported, more cautious)
-# Phase 3's two primary comparisons use a 97.5% CI (ci=0.975), because two
-# comparisons are made (Bonferroni correction). Everything else uses 95%.
 
 def _as_seed_by_question(x, name):
-    """Turn the input into a 2-D float array: one row per seed, one column per question."""
     x = np.asarray(x, dtype=float)
-    if x.ndim == 1:          # a single run (e.g. the base model) -> one row
+    if x.ndim == 1:
         x = x[None, :]
     if x.ndim != 2:
         raise ValueError(f"{name} must have shape (n_seeds, n_questions), got {x.shape}")
@@ -57,11 +20,6 @@ def _as_seed_by_question(x, name):
 
 
 def _paired_difference(a, b):
-    """b - a as a (n_seeds, n_questions) array, after checking the shapes match.
-
-    If `a` has only one row (e.g. the base model, which is deterministic and
-    has no seeds), that row is compared against every seed of `b`.
-    """
     a = _as_seed_by_question(a, "a")
     b = _as_seed_by_question(b, "b")
     if a.shape[0] == 1 and b.shape[0] > 1:
@@ -72,49 +30,22 @@ def _paired_difference(a, b):
 
 
 def _same_sign(per_seed):
-    """True if every per-seed difference is above 0, or every one is below 0 (a 0 breaks it)."""
     per_seed = np.asarray(per_seed)
     return bool((per_seed > 0).all() or (per_seed < 0).all())
 
 
 def question_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
-    """PRIMARY method: average difference (b minus a), with a bootstrap CI over questions.
-
-    INPUTS
-      a, b : arrays of shape (n_seeds, n_questions) holding 1 (right) or 0 (wrong).
-             Row i of `a` and of `b` come from the SAME seed; column j is the SAME
-             exam question in both (paired design).
-      n_boot : number of bootstrap resamples (pre-registered: 10,000).
-      seed   : random seed of the bootstrap itself, so results are repeatable.
-      ci     : confidence level: 0.95, or 0.975 for Phase 3's two primary comparisons.
-
-    HOW IT WORKS
-      1. For each exam question, average the difference (b - a) over the seeds.
-         That gives one number per question, e.g. +1/3 if B fixed it in one seed.
-      2. Resample those per-question numbers with replacement many times; the
-         spread of their averages gives the CI.
-    This measures "question luck" (a different set of exam questions could
-    favour one side). With only 3 seeds it does NOT fully measure "seed luck"
-    (another training run could have come out better or worse). That is why the
-    amended rule also requires all seeds to agree in sign (see clear_difference).
-
-    RETURNS a dict:
-      diff, ci_low, ci_high  -- mean difference and its CI (fractions: 0.03 = 3 points)
-      per_seed               -- the difference for each seed separately
-      all_seeds_same_sign    -- True if every seed's difference is > 0, or every one is < 0
-      ci_level, n_seeds, n_questions, n_boot, method
-    """
     diff = _paired_difference(a, b)
     n_seeds, n_questions = diff.shape
-    per_question = diff.mean(axis=0)          # one number per question
+    per_question = diff.mean(axis=0)
     rng = np.random.default_rng(seed)
 
     boot_means = np.empty(n_boot)
     for k in range(n_boot):
-        pick = rng.integers(0, n_questions, size=n_questions)   # questions, with replacement
+        pick = rng.integers(0, n_questions, size=n_questions)
         boot_means[k] = per_question[pick].mean()
 
-    tail = 100 * (1 - ci) / 2                                   # 2.5 for a 95% CI
+    tail = 100 * (1 - ci) / 2
     ci_low, ci_high = np.percentile(boot_means, [tail, 100 - tail])
     per_seed = diff.mean(axis=1)
     return {
@@ -132,29 +63,14 @@ def question_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
 
 
 def paired_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
-    """SECONDARY method (the original pre-registered one): two-level bootstrap.
-
-    Same inputs and outputs as question_bootstrap_diff, but every resample
-    picks seeds with replacement AND questions with replacement (the same
-    question picks for every chosen seed and both conditions).
-
-    WHY IT IS NOW ONLY SECONDARY
-      Resampling both ways counts part of the noise twice (each seed's
-      answer-to-answer randomness is picked up by BOTH the seed draw and the
-      question draw), so the CI is too wide. In simulations with 3 seeds x 300
-      questions (2026-12-16) it was about 1.5x wider than ideal and contained
-      the true difference 99-100% of the time instead of 95%. It is still
-      reported, as a cautious second opinion. Also note: with only 3 seeds
-      there are just 10 distinct ways to draw seeds, so the seed part is coarse.
-    """
     diff = _paired_difference(a, b)
     n_seeds, n_questions = diff.shape
     rng = np.random.default_rng(seed)
 
     boot_means = np.empty(n_boot)
     for k in range(n_boot):
-        seed_pick = rng.integers(0, n_seeds, size=n_seeds)              # seeds, with replacement
-        question_pick = rng.integers(0, n_questions, size=n_questions)  # questions, with replacement
+        seed_pick = rng.integers(0, n_seeds, size=n_seeds)
+        question_pick = rng.integers(0, n_questions, size=n_questions)
         boot_means[k] = diff[np.ix_(seed_pick, question_pick)].mean()
 
     tail = 100 * (1 - ci) / 2
@@ -175,22 +91,9 @@ def paired_bootstrap_diff(a, b, n_boot=10000, seed=0, ci=0.95):
 
 
 def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95, two_level_primary=False):
-    """The amended pre-registered decision: is there a CLEAR difference between a and b?
-
-    A difference counts only if BOTH:
-      (a) the primary (question bootstrap) CI excludes 0, and
-      (b) every seed's difference has the same sign as that CI.
-    (With a single seed, e.g. two deterministic runs, only (a) applies.)
-
-    Returns a dict with:
-      direction  -- "better" (b > a), "worse" (b < a), or "none" (no clear difference)
-      reason     -- plain-English explanation
-      primary    -- the question_bootstrap_diff result
-      secondary  -- the paired_bootstrap_diff result (reported only, never decides)
-    """
     primary = question_bootstrap_diff(a, b, n_boot=n_boot, seed=seed, ci=ci)
     secondary = paired_bootstrap_diff(a, b, n_boot=n_boot, seed=seed, ci=ci)
-    if two_level_primary:   # Amendment 2: seed SD > 1.5 points -> the two-level CI decides
+    if two_level_primary:
         primary, secondary = secondary, primary
     per_seed = np.asarray(primary["per_seed"])
     one_seed = primary["n_seeds"] == 1
@@ -208,7 +111,6 @@ def clear_difference(a, b, n_boot=10000, seed=0, ci=0.95, two_level_primary=Fals
 
 
 def describe_difference(result, name_a="A", name_b="B"):
-    """One plain-English sentence for a clear_difference result."""
     p, s = result["primary"], result["secondary"]
     verdict = {"better": f"{name_b} is better than {name_a}",
                "worse": f"{name_b} is worse than {name_a}",
@@ -221,18 +123,7 @@ def describe_difference(result, name_a="A", name_b="B"):
             f"{100 * s['ci_low']:+.1f} to {100 * s['ci_high']:+.1f}); "
             f"per seed: {seeds}")
 
-# ---------------------------------------------------------------------------
-# 2. Mean and CI over seeds (for curves)
-# ---------------------------------------------------------------------------
 def mean_ci_over_seeds(values, confidence=0.95):
-    """Mean of a few per-seed numbers, with a t-based confidence interval.
-
-    Example: exam accuracy at step 100 for seeds 1, 2, 3 -> [0.52, 0.55, 0.50].
-    Returns (mean, low, high). With 3 seeds the interval is wide on purpose:
-    the t-distribution accounts for how little 3 numbers tell us
-    (the multiplier is 4.30 instead of the familiar 1.96).
-    With a single value there is no spread to measure, so low = high = mean.
-    """
     from scipy import stats as scipy_stats
 
     values = np.asarray([v for v in values if v is not None and not np.isnan(v)], dtype=float)
@@ -247,24 +138,15 @@ def mean_ci_over_seeds(values, confidence=0.95):
     return (mean, mean - t_multiplier * standard_error, mean + t_multiplier * standard_error)
 
 
-# ---------------------------------------------------------------------------
-# 3. Difficulty slices
-# ---------------------------------------------------------------------------
 SLICE_ORDER = ["easy", "medium", "hard"]
 
 
 def solution_steps(gold_answer_text):
-    """Number of non-empty lines in the GSM8K reference solution before '####'."""
     reasoning = gold_answer_text.split("####")[0]
     return sum(1 for line in reasoning.splitlines() if line.strip())
 
 
 def difficulty_slice(gold_answer_text):
-    """Pre-registered difficulty label: easy (<=3 lines), medium (4-5), hard (>=6).
-
-    The line count of the reference solution is a rough proxy for how many
-    reasoning steps the question needs.
-    """
     steps = solution_steps(gold_answer_text)
     if steps <= 3:
         return "easy"
@@ -274,13 +156,6 @@ def difficulty_slice(gold_answer_text):
 
 
 def exam_and_dev_ids(data_dir):
-    """Load data/exam_ids.json and data/dev_ids.json; create them if missing.
-
-    Re-creation uses exactly the same recipe as the Phase 0 notebook, so the
-    lists come out identical: shuffle the 1319 GSM8K test question numbers
-    with random.Random(0); the first 300 are the exam, the next 200 are dev.
-    An existing file is never overwritten.
-    """
     exam_path = os.path.join(data_dir, "exam_ids.json")
     dev_path = os.path.join(data_dir, "dev_ids.json")
     order = list(range(1319))
@@ -302,7 +177,6 @@ def exam_and_dev_ids(data_dir):
 
 
 def exam_slices(data_dir):
-    """Return {exam question index: 'easy'/'medium'/'hard'} (needs the GSM8K dataset)."""
     from datasets import load_dataset
 
     exam_ids, _ = exam_and_dev_ids(data_dir)
@@ -310,30 +184,8 @@ def exam_slices(data_dir):
     return {i: difficulty_slice(test[i]["answer"]) for i in exam_ids}
 
 
-# ---------------------------------------------------------------------------
-# 4. The ship rule
-# ---------------------------------------------------------------------------
 def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
                  name_a="reference", name_b="delight", two_level_primary=False):
-    """Apply the pre-registered ship rule (as amended) to condition b (delight) vs a (reference).
-
-    a, b   : (n_seeds, n_questions) arrays of 0/1, paired as in question_bootstrap_diff.
-    slices : list of length n_questions with 'easy' / 'medium' / 'hard'
-             (the label of each question column, in the same order).
-    ci     : CI level. Use 0.975 for Phase 3's two primary comparisons
-             (delight vs highest_grade, delight vs random), 0.95 otherwise.
-
-    Rule: b "ships" only if
-      (1) overall, b is clearly better (clear_difference says "better": the
-          primary CI is entirely above 0 AND every seed's difference is above 0), AND
-      (2) no difficulty slice is clearly worse (clear_difference says "worse"
-          on that slice's questions alone, at the same CI level).
-    Note: (2) uses the same "clear" definition as everything else, so a slice
-    must also be negative in every seed to block shipping. The hard slice has
-    only 40 exam questions, so (2) is a weak check there.
-
-    Returns a dict with every number and a plain-English 'verdict' string.
-    """
     a = _as_seed_by_question(a, "a")
     b = _as_seed_by_question(b, "b")
     slices = np.asarray(slices)
@@ -382,16 +234,11 @@ def ship_verdict(a, b, slices, n_boot=10000, seed=0, ci=0.95,
         "verdict": verdict,
     }
 
-# ---------------------------------------------------------------------------
-# 5. Loading run folders
-# ---------------------------------------------------------------------------
-# Long text columns are dropped from the table to keep it small.
 _TEXT_COLUMNS = ["question", "gold_answer_text", "output", "pred_text", "prompt"]
 _EVAL_FILE = re.compile(r"^eval_(step|round)(\d+)\.jsonl$")
 
 
 def _condition_of(config, folder):
-    # train_grpo.py stores its settings under "args"; look there too.
     config = {**config.get("args", {}), **config}
     for key in ("condition", "loss", "rule"):
         if config.get(key) is not None:
@@ -400,7 +247,6 @@ def _condition_of(config, folder):
 
 
 def _examples_used_lookup(folder):
-    """From metrics.jsonl: {('round' or 'step', N): train_examples_used} (last row per N wins)."""
     lookup = {}
     for row in read_jsonl(os.path.join(folder, "metrics.jsonl")):
         if "train_examples_used" not in row:
@@ -412,26 +258,6 @@ def _examples_used_lookup(folder):
 
 
 def load_runs(pattern):
-    """Read every run folder matching a glob pattern into one tidy pandas table.
-
-    A run folder holds:
-      config.json            -- must say the condition ('condition', else 'loss',
-                                else 'rule') and the 'seed'
-      eval_step{N}.jsonl     -- Phase 1/2 exam answers after N training steps, or
-      eval_round{N}.jsonl    -- Phase 3/4 exam answers after N rounds
-      metrics.jsonl          -- (optional) rows with 'round' (or 'step') and
-                                'train_examples_used'
-
-    One output row per (run, evaluation point, exam question), with columns:
-      condition, seed, run_dir, kind ('step'/'round'), step_or_round,
-      examples_used (NaN if unknown), index, strict_correct, format_ok,
-      lenient_correct, slice (if the eval rows include gold_answer_text),
-      plus any other short fields present in the eval rows.
-
-    If a question appears twice in one eval file (e.g. after a resume), the
-    later row wins, as in the Phase 0 notebook. Two folders with the same
-    condition and seed are an error (we would silently double-count them).
-    """
     import pandas as pd
 
     folders = sorted(f for f in glob.glob(pattern) if os.path.isdir(f))
@@ -485,21 +311,11 @@ def load_runs(pattern):
 
 
 def paired_arrays(df, condition_a, condition_b, step_or_round, metric="strict_correct"):
-    """Pull two aligned (n_seeds, n_questions) arrays out of a load_runs table.
-
-    Checks the pairing before returning: both conditions must have the same
-    seeds and exactly the same exam questions, otherwise it stops with an
-    error. (A condition with a single seed-less run, like the base model, is
-    allowed as condition_a; it is compared against every seed of b.)
-    Returns (a, b, seeds, question_indices).
-    """
     def matrix(condition):
         part = df[(df["condition"] == condition) & (df["step_or_round"] == step_or_round)]
         if part.empty:
             raise ValueError(f"No rows for condition={condition!r} at step/round {step_or_round}")
-        # A run without a seed (the base model) gets the placeholder seed -1.
         part = part.assign(seed=part["seed"].fillna(-1))
-        # One row per seed, one column per exam question.
         wide = part.pivot(index="seed", columns="index", values=metric)
         if wide.isna().any().any():
             raise ValueError(f"{condition!r} at {step_or_round}: some seeds are missing some questions")

@@ -1,25 +1,12 @@
-"""
-Tests for src/grader.py.
-
-WHY: the grader decides what counts as "correct", both for our reported
-scores and (later) for the RL reward. A single grader bug could make every
-number in the project wrong, so we check many tricky cases here.
-
-How to run (from the project folder):
-    python3 -m unittest -v
-"""
-
 import os
 import sys
 import unittest
 
-# Make "import grader" work no matter where the tests are started from:
-# add the project's src/ folder to Python's search path.
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-from grader import (  # noqa: E402  (import after the path tweak on purpose)
+from grader import (
     extract_boxed,
     grade,
     last_number_in_text,
@@ -29,7 +16,6 @@ from grader import (  # noqa: E402  (import after the path tweak on purpose)
 
 
 def gold(n):
-    """Build a fake GSM8K gold solution ending in '#### n'."""
     return "Some worked steps here.\n#### %s" % n
 
 
@@ -79,7 +65,6 @@ class TestExtractBoxed(unittest.TestCase):
         self.assertIsNone(extract_boxed("The answer is 18."))
 
     def test_unclosed_box(self):
-        # Output was cut off before the box closed -> no answer.
         self.assertIsNone(extract_boxed("answer \\boxed{18"))
 
     def test_box_without_braces_rejected(self):
@@ -160,7 +145,6 @@ class TestNormalizeNumber(unittest.TestCase):
         self.assertIsNone(normalize_number("18, 20"))
 
     def test_equation_rejected(self):
-        # Deliberate strictness choice: "x = 5" is NOT accepted.
         self.assertIsNone(normalize_number("x = 5"))
         self.assertIsNone(normalize_number("x=5"))
 
@@ -183,7 +167,6 @@ class TestLastNumber(unittest.TestCase):
         self.assertEqual(last_number_in_text("first 3, then $1,000.50 total"), 1000.5)
 
     def test_range_not_negative(self):
-        # "3-4" should give 4, not -4.
         self.assertEqual(last_number_in_text("pages 3-4"), 4.0)
 
     def test_no_numbers(self):
@@ -215,7 +198,6 @@ class TestGrade(unittest.TestCase):
         self.assertEqual(r["pred"], 71.0)
 
     def test_missing_box_but_lenient_correct(self):
-        # Right math, wrong format: strict says no, lenient says yes.
         r = grade("Adding up, the answer is 72.", gold("72"))
         self.assertFalse(r["format_ok"])
         self.assertFalse(r["strict_correct"])

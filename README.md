@@ -1,7 +1,5 @@
 # Which attempts should a model learn from when it can only afford a few?
 
-<!-- 2026-12-18: all 15 Phase 3 runs finished; numbers final. -->
-
 A small, pre-registered experiment on budgeted continual learning: a model answers a stream of questions
 **once each**, and can afford to train on only **20%** of its attempts. Does choosing those attempts by
 **delight** (advantage × surprisal, from Osband's *Delightful Policy Gradient*, arXiv 2603.14608) teach it more
@@ -90,8 +88,12 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
 
 ## Who did what
 
-⟨Revanth to write in their own words.⟩ The code, runs and analysis were done by Claude (Anthropic's AI model)
-working as a research agent under Revanth's direction; every decision and who made it is in `LOG.md`.
+This was my project. I picked the question, after reading Ronak Malde's Dec 13 prompt on continual learning, and
+set the research direction. When our prior-work search showed that delight as a training-loss tweak had already been
+tried on small models, I moved the focus to the part nobody had tested: choosing which attempts to train on when you
+can only afford a few. I signed off on the experiment design and on the rules we fixed before seeing any results, and
+I set the priorities when time got short. I used Claude (Anthropic's AI model) to write the code, run the experiments
+and compute the statistics. Every decision, and who made it, is in `LOG.md`.
 
 ## Reproduce
 

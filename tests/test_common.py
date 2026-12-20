@@ -1,8 +1,3 @@
-"""
-Tests for the parts of src/common.py that do not need a GPU:
-the prompt text, the confidence interval, and the save/resume helpers.
-"""
-
 import os
 import sys
 import tempfile
@@ -12,7 +7,7 @@ _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-from common import append_jsonl, build_messages, read_jsonl, wilson_interval  # noqa: E402
+from common import append_jsonl, build_messages, read_jsonl, wilson_interval
 
 
 class TestPrompt(unittest.TestCase):
@@ -28,7 +23,6 @@ class TestPrompt(unittest.TestCase):
 
 class TestWilson(unittest.TestCase):
     def test_known_value(self):
-        # 30 out of 100: standard Wilson 95% interval is about (0.219, 0.396).
         low, high = wilson_interval(30, 100)
         self.assertAlmostEqual(low, 0.2189, places=3)
         self.assertAlmostEqual(high, 0.3958, places=3)
@@ -48,7 +42,7 @@ class TestJsonl(unittest.TestCase):
             path = os.path.join(d, "r.jsonl")
             append_jsonl(path, [{"index": 1}])
             with open(path, "a") as f:
-                f.write('{"index": 2, "half-writ')  # simulate a crash mid-line
+                f.write('{"index": 2, "half-writ')
             append_jsonl(path, [{"index": 3}])
             self.assertEqual([r["index"] for r in read_jsonl(path)], [1, 3])
 

@@ -1,15 +1,3 @@
-"""
-eval_base_mac.py -- re-run the Phase 0 exam on this Mac through rl.evaluate.
-
-The model is Qwen + a FRESH LoRA adapter. A fresh adapter's B matrices are zero, so the
-model is exactly the base model; this checks that the training code's evaluation path gives
-the same score as Phase 0 (Colab: strict 46.7% = 140/300, format 94.0%).
-
-USAGE (from the project folder)
-  .venv/bin/python scripts/eval_base_mac.py                       # -> results/phase0_mac_exam.jsonl + _summary.json
-  .venv/bin/python scripts/eval_base_mac.py --batch_size 8 --tag phase0_mac_exam_bs8   # batch-size noise check
-"""
-
 import argparse
 import json
 import os
@@ -19,9 +7,9 @@ import time
 _PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_PROJECT, "src"))
 
-import torch  # noqa: E402
+import torch
 
-import rl  # noqa: E402
+import rl
 
 
 def main():

@@ -1,40 +1,19 @@
-"""
-make_figures.py -- turn finished run folders into charts and tables.
-
-EXAMPLES
-  Phase 1/2 (accuracy vs training step, differences vs a reference condition):
-    .venv/bin/python scripts/make_figures.py --phase 1 \
-        --runs "runs/phase2/*" --reference grpo --out results/figures/phase2
-
-  Phase 3 (accuracy vs training examples used, slice table, ship verdicts):
-    .venv/bin/python scripts/make_figures.py --phase 3 \
-        --runs "runs/phase3/*" --candidate delight \
-        --ship-against highest_grade random --out results/figures/phase3
-
-OUTPUT (in --out)
-  Phase 1/2: accuracy_vs_step.png, paired_differences.md
-  Phase 3:   accuracy_vs_examples.png, accuracy_vs_examples_logx.png,
-             phase3_summary.md (accuracy table, slice tables, ship verdicts)
-
-All statistics come from src/stats.py (the pre-registered methods).
-"""
-
 import argparse
 import os
 import sys
 
 import matplotlib
 
-matplotlib.use("Agg")  # draw to files only; no window needed
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker  # noqa: E402,F401
-import numpy as np  # noqa: E402
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.ticker
+import numpy as np
 
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PROJECT, "src"))
 
-from common import read_jsonl  # noqa: E402
-from stats import (  # noqa: E402
+from common import read_jsonl
+from stats import (
     SLICE_ORDER,
     clear_difference,
     describe_difference,
@@ -46,7 +25,6 @@ from stats import (  # noqa: E402
     ship_verdict,
 )
 
-# Categorical colours, always assigned in this order (colour-blind-checked palette).
 PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 TEXT = "#191919"
 MUTED = "#666666"
@@ -71,11 +49,7 @@ plt.rcParams.update({
 })
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def condition_colours(conditions, preferred_first=None):
-    """Give each condition a fixed colour. The main condition (e.g. delight) gets the first."""
     ordered = sorted(conditions)
     if preferred_first in ordered:
         ordered.remove(preferred_first)
@@ -86,7 +60,6 @@ def condition_colours(conditions, preferred_first=None):
 
 
 def per_seed_accuracy(df):
-    """One row per (condition, seed, step_or_round): accuracy, format rate, lenient accuracy."""
     columns = {"strict_correct": "accuracy"}
     if "format_ok" in df.columns:
         columns["format_ok"] = "format_rate"
@@ -101,7 +74,6 @@ def per_seed_accuracy(df):
 
 
 def summarise_over_seeds(per_seed, value="accuracy", x="step_or_round"):
-    """Mean and 95% CI over seeds of `value` at each x, for each condition."""
     rows = []
     for (condition, x_value), part in per_seed.groupby(["condition", x]):
         mean, low, high = mean_ci_over_seeds(part[value].to_numpy())
@@ -112,7 +84,6 @@ def summarise_over_seeds(per_seed, value="accuracy", x="step_or_round"):
 
 
 def draw_curves(ax, per_seed, summary, colours, x_column):
-    """Thin line per seed + thick mean line + shaded 95% CI band, for each condition."""
     for condition in colours:
         colour = colours[condition]
         for _, seed_rows in per_seed[per_seed.condition == condition].groupby("seed", dropna=False):
@@ -123,13 +94,11 @@ def draw_curves(ax, per_seed, summary, colours, x_column):
         ax.fill_between(s["x"], s["low"], s["high"], color=colour, alpha=0.10, linewidth=0, zorder=2)
         ax.plot(s["x"], s["mean"], color=colour, linewidth=2.2, marker="o", markersize=6,
                 label=condition, zorder=3)
-    # Ticks at whole multiples of 1/2/5/10 points so labels are never rounded (no "42%" at 42.5%).
     ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(nbins=8, steps=[1, 2, 5, 10]))
     ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
 
 
 def label_line_ends(ax, summary, colours):
-    """Write each condition's name at the right end of its line (only if 4 or fewer)."""
     if len(colours) > 4:
         return
     for condition, colour in colours.items():
@@ -142,7 +111,6 @@ def label_line_ends(ax, summary, colours):
 
 
 def legend_outside(ax):
-    """Legend to the right of the plot, so it never covers data."""
     ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1.01, 1.0))
 
 
@@ -165,7 +133,6 @@ DIFF_RULE = "|---:|---|---|---|---|---|"
 
 
 def diff_cells(result):
-    """Table cells for one clear_difference result (see stats.clear_difference)."""
     p, s = result["primary"], result["secondary"]
     agree = {True: "yes", False: "no", None: "n/a"}[p["all_seeds_same_sign"]]
     verdict = {"better": "**better**", "worse": "**worse**", "none": "no clear difference"}[result["direction"]]
@@ -196,9 +163,6 @@ def seed_note(per_seed):
     return f"Thin lines: individual seeds ({', '.join(str(s) for s in seeds)}). Band: 95% CI over seeds."
 
 
-# ---------------------------------------------------------------------------
-# Phase 1 / 2
-# ---------------------------------------------------------------------------
 def phase_1_2(df, reference, out_dir, n_boot):
     per_seed = per_seed_accuracy(df)
     summary = summarise_over_seeds(per_seed)
@@ -207,7 +171,7 @@ def phase_1_2(df, reference, out_dir, n_boot):
     fig, ax = plt.subplots(figsize=(9, 5.5))
     draw_curves(ax, per_seed, summary, colours, "step_or_round")
     if len(colours) <= 4:
-        label_line_ends(ax, summary, colours)   # names at the line ends replace a legend
+        label_line_ends(ax, summary, colours)
     else:
         legend_outside(ax)
     ax.set_xlabel("Training step")
@@ -216,7 +180,6 @@ def phase_1_2(df, reference, out_dir, n_boot):
     fig.text(0.01, -0.02, seed_note(per_seed), color=MUTED, fontsize=10)
     save(fig, os.path.join(out_dir, "accuracy_vs_step.png"))
 
-    # Table of paired differences vs the reference condition, at every shared step.
     lines = [f"# Paired differences vs `{reference}`", ""] + rule_explanation(0.95, n_boot) + [
              "", "| Step | Condition | Accuracy (mean) | Format OK | Lenient acc. " + DIFF_HEADER,
              "|---:|---|---:|---:|---:" + DIFF_RULE]
@@ -243,21 +206,15 @@ def phase_1_2(df, reference, out_dir, n_boot):
     write_markdown(os.path.join(out_dir, "paired_differences.md"), lines)
 
 
-# ---------------------------------------------------------------------------
-# Phase 3
-# ---------------------------------------------------------------------------
 def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir, two_level_primary=False):
     per_seed = per_seed_accuracy(df)
     if per_seed["examples_used"].isna().any():
         missing = per_seed[per_seed["examples_used"].isna()][["condition", "seed", "step_or_round"]]
         raise ValueError("metrics.jsonl is missing train_examples_used for:\n" + missing.to_string())
 
-    # Rules that never train (lower bound) have examples_used = 0 everywhere;
-    # we draw them as a flat reference band instead of a pile of points at x = 0.
     trains = per_seed.groupby("condition")["examples_used"].max() > 0
     flat_rules = sorted(trains[~trains].index)
     curve_rules = per_seed[per_seed.condition.isin(trains[trains].index)]
-    # x = examples used, averaged over seeds (it is the same for every seed under a budget).
     curve_rules = curve_rules.assign(
         x=curve_rules.groupby(["condition", "step_or_round"])["examples_used"].transform("mean"))
     summary = summarise_over_seeds(curve_rules, x="x")
@@ -266,7 +223,7 @@ def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir, two_level_pr
     for log_x in (False, True):
         fig, ax = plt.subplots(figsize=(9, 5.5))
         data, summ = curve_rules, summary
-        if log_x:  # log scale cannot show 0, so the round-0 point is left out
+        if log_x:
             data, summ = curve_rules[curve_rules.x > 0], summary[summary.x > 0]
         draw_curves(ax, data.rename(columns={"x": "x_plot"}), summ,
                     {c: colours[c] for c in colours if c not in flat_rules}, "x_plot")
@@ -278,7 +235,7 @@ def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir, two_level_pr
                        label=f"{rule} (no training)")
         if log_x:
             ax.set_xscale("log")
-            ax.xaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())  # 100, not 10^2
+            ax.xaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
         ax.set_xlabel("Training examples used (attempts trained on)" + (", log scale" if log_x else ""))
         ax.set_ylabel(Y_LABEL)
         ax.set_title("Exam accuracy vs training examples used, by picking rule")
@@ -290,7 +247,6 @@ def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir, two_level_pr
         save(fig, os.path.join(out_dir, "accuracy_vs_examples_logx.png" if log_x
                                else "accuracy_vs_examples.png"))
 
-    # ---- Tables ----
     final_round = int(per_seed["step_or_round"].max())
     lines = ["# Phase 3 summary", "",
              f"Final round: {final_round}. Accuracy is strict exam accuracy, mean over seeds "
@@ -306,7 +262,6 @@ def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir, two_level_pr
         lines.append(f"| {rule} | {part['examples_used'].mean():.0f} | {pct(mean)} [{pct(low)}, {pct(high)}] | "
                      f"{fmt} | {len_acc} | {', '.join(pct(v) for v in part['accuracy'])} |")
 
-    # Slices: from the eval files if they carried the gold solution, else from GSM8K.
     if "slice" in df.columns and df["slice"].notna().all():
         slice_of = df.drop_duplicates("index").set_index("index")["slice"].to_dict()
     else:
@@ -317,7 +272,6 @@ def phase_3(df, candidate, ship_against, out_dir, n_boot, data_dir, two_level_pr
               "easy <= 3, medium 4-5, hard >= 6.", "",
               "Exam questions per slice: " + ", ".join(f"{s} {n}" for s, n in counts.items()), ""]
 
-    # Bonferroni: with 2 primary comparisons each uses a 97.5% CI (pre-registration, Amendment 1).
     ci = 1 - 0.05 / len(ship_against)
     lines += [f"## Primary comparisons ({len(ship_against)} of them, so each uses a {100 * ci:g}% CI)", ""]
     lines += rule_explanation(ci, n_boot, two_level_primary) + [""]
@@ -344,11 +298,7 @@ def write_markdown(path, lines):
     print("Wrote", path)
 
 
-# ---------------------------------------------------------------------------
 def add_round0_from_base(df, base_path):
-    """Amendment 8: Phase 3 skipped the round-0 exam because round 0 is the untouched base model and the
-    evaluation is deterministic (Phase 1 step 0 matched the base 300/300 for every seed). Copy the base
-    model's graded exam answers in as round 0 (examples used = 0) for every run that lacks it."""
     import pandas as pd
     base = pd.DataFrame(read_jsonl(base_path)).drop_duplicates("index", keep="last")
     keep = [c for c in ("index", "strict_correct", "format_ok", "lenient_correct") if c in base.columns]
