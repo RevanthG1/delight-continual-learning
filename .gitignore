@@ -8,3 +8,7 @@ __pycache__/
 checkpoints/
 repro/
 runs/
+
+# Internal working notes for the AI agent (kept locally, not published)
+docs/STATUS.md
+docs/HANDOFF_PROMPT.md

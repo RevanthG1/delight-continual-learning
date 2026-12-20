@@ -33,7 +33,7 @@ no prior work that picks attempts by delight in a streaming, budgeted language-m
 ## What was run
 
 - **Model / task:** Qwen2.5-0.5B-Instruct + LoRA (r16), GSM8K grade-school math, strict exact-match grader
-  (hand-checked 20/20). One MacBook (M5 Pro). Base model: 46.7% on a fixed 300-question held-out exam.
+  (20 sampled answers checked by Claude against a careful reading: 20/20 agree). One MacBook (M5 Pro). Base model: 46.7% on a fixed 300-question held-out exam.
 - **Phase 1 (does RL training help at all here?):** plain GRPO, 3 seeds, 150 steps, LR chosen on a separate dev set.
 - **Phase 3 (the main experiment):** a stream of 10 rounds × 256 new questions, one attempt each. Each round a rule
   picks 51 attempts (20%) to train on with the same loss (the plan was 10%; a pre-registered pilot check moved it
